@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-font="standard" data-ui-scale="standard" data-font-weight="normal" data-line-height="standard" data-theme="system" data-bg="rice" data-reduce-motion="system" data-reduce-transparency="off" data-reduce-decoration="off" data-enhanced-borders="off" data-simple-mode="off">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcoPet｜智慧消費與生活需求夥伴</title>
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('ecopet_app_v2_personal_responsibility');
+        if (!raw) return;
+        var parsed = JSON.parse(raw);
+        var p = parsed && parsed.preferences;
+        if (!p) return;
+        var el = document.documentElement;
+        if (p.fontScale) el.setAttribute('data-font', p.fontScale);
+        if (p.uiScale) el.setAttribute('data-ui-scale', p.uiScale);
+        if (p.fontWeight) el.setAttribute('data-font-weight', p.fontWeight);
+        if (p.lineHeight) el.setAttribute('data-line-height', p.lineHeight);
+        if (p.themeMode) el.setAttribute('data-theme', p.themeMode);
+        if (p.bgTone) el.setAttribute('data-bg', p.bgTone);
+        if (p.reduceMotion) el.setAttribute('data-reduce-motion', p.reduceMotion);
+        el.setAttribute('data-reduce-transparency', p.reduceTransparency ? 'on' : 'off');
+        el.setAttribute('data-reduce-decoration', p.reduceDecoration ? 'on' : 'off');
+        el.setAttribute('data-enhanced-borders', p.enhancedBorders ? 'on' : 'off');
+        el.setAttribute('data-simple-mode', p.simpleMode ? 'on' : 'off');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <a href="#workspaceMain" class="skip-link">跳至主要內容</a>
+
+  <div id="srStatusLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="srAlertLive" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+
+  <header class="topbar" role="banner">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="24" height="24" fill="none">
+            <path d="M18 6C11 7 7 13 8 20c1 6 6 10 10 10s9-4 10-10c1-7-3-13-10-14Z" fill="#ffffff" fill-opacity="0.22"/>
+            <path d="M18 9c-4.5 2-7 6.5-6 11.5C13 25 16 27 18 27s5-2 6-6.5C25 15.5 22.5 11 18 9Z" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M18 14v13M18 19l4-3M18 22l-4-2.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1>EcoPet</h1>
+            <span class="role-pill">智慧防衝動門神・聰明生活者養成夥伴</span>
+          </div>
+          <p class="brand-claim">為你消費心動瞬間，先看清商品全貌與生活需要。</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <nav class="nav-tabs" aria-label="主要導覽">
+          <button type="button" class="nav-btn active" data-tab="assess" aria-current="page">購前評估</button>
+          <button type="button" class="nav-btn" data-tab="later">
+            稍後想想 <span class="badge-count" id="navLaterCount">0</span>
+          </button>
+          <button type="button" class="nav-btn" data-tab="inventory">
+            我的物品 <span class="badge-count" id="navInventoryCount">0</span>
+          </button>
+          <button type="button" class="nav-btn" data-tab="review">
+            使用回顧 <span class="badge-count" id="navPendingCount" style="display:none;">0</span>
+          </button>
+        </nav>
+
+        <div class="header-utility-btns">
+          <button type="button" class="btn btn-sm a11y-trigger" id="simpleModeBtn" data-action="toggle-simple-mode" aria-pressed="false">
+            簡易模式：關
+          </button>
+          <button type="button" class="btn btn-sm a11y-trigger" id="displayPrefsBtn" data-action="toggle-display-panel" aria-expanded="false" aria-controls="displayPrefsPanel">
+            顯示與無障礙
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <section id="displayPrefsPanel" class="display-prefs-bar hidden" aria-label="顯示與無障礙快速設定">
+      <!-- 動態渲染字體、深淺外觀、背景與減少動態控制 -->
+    </section>
+  </header>
+
+  <main class="main-shell" id="mainShell">
+    <section id="workspaceMain" tabindex="-1" aria-label="主要操作區">
+      <!-- 動態渲染主要功能區 -->
+    </section>
+
+    <aside class="pet-panel" id="petSidebar" aria-label="EcoPet 陪伴夥伴">
+      <!-- 動態渲染 EcoPet 夥伴卡片 -->
+    </aside>
+  </main>
+
+  <div id="instoreStickyBar" class="instore-sticky-bar hidden" role="region" aria-label="店內單手快速操作列"></div>
+
+  <footer class="app-footer" role="contentinfo">
+    <div class="app-footer-inner">
+      <span>本機儲存・不讀付款資訊・不攔截結帳・預設不錄音錄影</span>
+      <span>本機規則版（未連線外部 AI／RAG；語音與 AI 眼鏡屬未來規劃）</span>
+    </div>
+  </footer>
+
+  <script src="js/assist_modules.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/ai_adapter.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/insights.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
