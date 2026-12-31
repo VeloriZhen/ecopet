@@ -131,6 +131,42 @@
     };
   }
 
+  function createEmptyInventoryDraft() {
+    if (globalScope.EcoPetPhase2 && typeof globalScope.EcoPetPhase2.createEmptyInventoryDraft === 'function') {
+      return globalScope.EcoPetPhase2.createEmptyInventoryDraft(todayStr());
+    }
+    return {
+      editingId: null,
+      name: '',
+      category: '生活日用',
+      spec: '',
+      purpose: '',
+      quantity: '',
+      condition: '',
+      holdingStatus: 'active',
+      acquiredDate: todayStr(),
+      followUpDays: '30',
+      plan: '',
+      photoDataUrl: '',
+      photoFileName: ''
+    };
+  }
+
+  function createEmptyPointsLedgerSafe() {
+    if (globalScope.EcoPetPhase2 && typeof globalScope.EcoPetPhase2.createEmptyPointsLedger === 'function') {
+      return globalScope.EcoPetPhase2.createEmptyPointsLedger();
+    }
+    return {
+      balance: 0,
+      totalEarned: 0,
+      totalSpent: 0,
+      awardedKeys: {},
+      legacyEventIds: {},
+      unlockedItems: [],
+      entries: []
+    };
+  }
+
   function createCleanState(preservePrefs) {
     var prefs = Object.assign(createDefaultPreferences(), preservePrefs || {});
     return {
@@ -155,8 +191,11 @@
       events: [],
       laterList: [],
       inventory: [],
+      inventoryDraft: createEmptyInventoryDraft(),
       packagingRecords: [],
       packagingDraft: createEmptyPackagingDraft(),
+      pointsLedger: createEmptyPointsLedgerSafe(),
+      serviceCandidates: [],
       logs: [],
       pet: {
         enabled: true,
@@ -165,7 +204,8 @@
         animationsEnabled: true,
         soundEnabled: false,
         species: 'leopard_cat',  // 'leopard_cat' | 'black_bear' | 'pangolin' | 'spoonbill'
-        accessory: 'none',       // 'none' | 'leaf_hat' | 'scarf' | 'tote' | 'flower'
+        accessory: 'none',       // 'none' | 'leaf_hat' | 'scarf' | 'tote' | 'flower' | 50pt unlocked
+        background: 'bg_default', // 'bg_default' | 50pt unlocked
         tone: 'rational',
         textLength: 'standard',
         thoughtCount: 0,
@@ -184,6 +224,11 @@
         clearConfirmInput: '',
         reportCategoryFilter: 'ALL',
         reportWindowFilter: 'ALL',
+        serviceTypeFilter: 'ALL',
+        serviceCategoryFilter: 'ALL',
+        serviceSearchQuery: '',
+        quotaCalcBalance: '',
+        quotaCalcCost: '10',
         photoMaskPoints: [],
         showPhotoMaskTool: false,
         ecoTipIndex: 0,
@@ -256,6 +301,7 @@
           selectedBActivities: migratedDraftAssist.B.selectedActivities.slice()
         }),
         packagingDraft: Object.assign(createEmptyPackagingDraft(), (parsed.packagingDraft && typeof parsed.packagingDraft === 'object') ? parsed.packagingDraft : {}),
+        inventoryDraft: Object.assign(createEmptyInventoryDraft(), (parsed.inventoryDraft && typeof parsed.inventoryDraft === 'object') ? parsed.inventoryDraft : {}),
         pet: Object.assign(base.pet, parsed.pet || {}),
         ui: Object.assign(base.ui, parsed.ui || {})
       });
@@ -264,6 +310,20 @@
       if (!Array.isArray(merged.inventory)) merged.inventory = [];
       if (!Array.isArray(merged.packagingRecords)) merged.packagingRecords = [];
       if (!Array.isArray(merged.logs)) merged.logs = [];
+      if (globalScope.EcoPetPhase2 && typeof globalScope.EcoPetPhase2.sanitizePointsLedger === 'function') {
+        merged.pointsLedger = globalScope.EcoPetPhase2.sanitizePointsLedger(parsed.pointsLedger, merged.events);
+        merged.serviceCandidates = globalScope.EcoPetPhase2.sanitizeServiceCandidates(parsed.serviceCandidates);
+        if (!globalScope.EcoPetPhase2.isCosmeticUnlocked('background', merged.pet.background, merged.pointsLedger)) {
+          merged.pet.background = 'bg_default';
+        }
+        if (!globalScope.EcoPetPhase2.isCosmeticUnlocked('accessory', merged.pet.accessory, merged.pointsLedger)) {
+          merged.pet.accessory = 'none';
+        }
+      } else {
+        merged.pointsLedger = createEmptyPointsLedgerSafe();
+        merged.serviceCandidates = Array.isArray(parsed.serviceCandidates) ? parsed.serviceCandidates : [];
+        if (!merged.pet.background) merged.pet.background = 'bg_default';
+      }
       if (globalScope.EcoPetInsights && typeof globalScope.EcoPetInsights.sanitizePackagingRecord === 'function') {
         var cleanPkgs = [];
         for (var pk = 0; pk < merged.packagingRecords.length; pk++) {
@@ -289,11 +349,14 @@
           );
         }
       }
-      // 補齊舊紀錄預設 holdingStatus='active'
+      // 補齊舊紀錄預設 holdingStatus='active' 及選填規格／照片欄（保留所有歷史紀錄不刪）
       for (var i = 0; i < merged.inventory.length; i++) {
         if (!merged.inventory[i].holdingStatus) {
           merged.inventory[i].holdingStatus = 'active';
         }
+        if (merged.inventory[i].spec === undefined) merged.inventory[i].spec = '';
+        if (merged.inventory[i].photoDataUrl === undefined) merged.inventory[i].photoDataUrl = '';
+        if (merged.inventory[i].photoFileName === undefined) merged.inventory[i].photoFileName = '';
       }
       merged.ui.confirmClearOpen = false;
       merged.ui.clearConfirmInput = '';
@@ -322,9 +385,14 @@
    */
   function saveState(state, storageBackend) {
     var store = storageBackend || (typeof localStorage !== 'undefined' ? localStorage : null);
+    var hasInvPhoto = Boolean(
+      (state && state.inventoryDraft && state.inventoryDraft.photoDataUrl) ||
+      (state && Array.isArray(state.inventory) && state.inventory.some(function (it) { return it && it.photoDataUrl; }))
+    );
     var hasImg = Boolean(
       (state && state.draft && state.draft.formInput && state.draft.formInput.imageDataUrl) ||
-      (state && state.draft && state.draft.product && state.draft.product.imageDataUrl)
+      (state && state.draft && state.draft.product && state.draft.product.imageDataUrl) ||
+      hasInvPhoto
     );
     if (!store || typeof store.setItem !== 'function') {
       return {
@@ -457,8 +525,11 @@
       samplePracticeEventCount: sampleEvents.length,
       laterList: state.laterList || [],
       inventory: state.inventory || [],
+      inventoryDraft: Object.assign(createEmptyInventoryDraft(), (state && state.inventoryDraft) || {}),
       packagingRecords: state.packagingRecords || [],
       packagingDraft: Object.assign(createEmptyPackagingDraft(), (state && state.packagingDraft) || {}),
+      pointsLedger: (state && state.pointsLedger) || createEmptyPointsLedgerSafe(),
+      serviceCandidates: state.serviceCandidates || [],
       actionLogs: state.logs || [],
       petPreferences: {
         enabled: state.pet.enabled,
@@ -468,6 +539,7 @@
         soundEnabled: state.pet.soundEnabled,
         species: state.pet.species || 'leopard_cat',
         accessory: state.pet.accessory || 'none',
+        background: state.pet.background || 'bg_default',
         tone: state.pet.tone,
         textLength: state.pet.textLength
       }
@@ -483,6 +555,7 @@
     sanitizePreferences: sanitizePreferences,
     createEmptyDraft: createEmptyDraft,
     createEmptyPackagingDraft: createEmptyPackagingDraft,
+    createEmptyInventoryDraft: createEmptyInventoryDraft,
     createCleanState: createCleanState,
     loadState: loadState,
     saveState: saveState,

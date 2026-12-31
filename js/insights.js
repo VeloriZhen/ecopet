@@ -242,13 +242,23 @@
     }
 
     var inventoryLogCount = 0;
+    var plannedActionLogCount = 0;
     var activeInventoryCount = 0;
     for (var j = 0; j < inventory.length; j++) {
       if (!inventory[j].holdingStatus || inventory[j].holdingStatus === 'active') {
         activeInventoryCount += 1;
       }
       if (Array.isArray(inventory[j].actionLogs)) {
-        inventoryLogCount += inventory[j].actionLogs.length;
+        for (var al = 0; al < inventory[j].actionLogs.length; al++) {
+          var logEnt = inventory[j].actionLogs[al];
+          if (!logEnt) continue;
+          // 收藏候選廠商、詢價或選擇服務僅屬「計畫（未完成）」，絕不計為已完成維修／轉售／延續成果
+          if (logEnt.executionStatus === 'planned' || logEnt.isPlanOnly === true || logEnt.countsAsOutcome === false) {
+            plannedActionLogCount += 1;
+          } else {
+            inventoryLogCount += 1;
+          }
+        }
       }
     }
 
@@ -365,6 +375,7 @@
         nonBuyOrAltResponded: nonBuyOrAltResponded,
         activeInventoryCount: activeInventoryCount,
         inventoryLogCount: inventoryLogCount,
+        plannedActionLogCount: plannedActionLogCount,
         packagingCount: packagingCount
       },
       tasks: tasks,
@@ -373,6 +384,7 @@
       totalAchievements: achievements.length,
       hasDailyStreakRequirement: false,
       countsUnexecutedBPlan: false,
+      countsServiceCandidateOrPlanAsOutcome: false,
       convertsCarbonOrTrees: false
     };
   }

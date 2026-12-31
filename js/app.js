@@ -4,6 +4,7 @@
   var Engine = window.EcoPetEngine;
   var Assist = window.EcoPetAssist;
   var Insights = window.EcoPetInsights;
+  var Phase2 = window.EcoPetPhase2;
   var Adapter = window.EcoPetAIAdapter;
   var Data = window.EcoPetData;
   var Store = window.EcoPetStorage;
@@ -14,10 +15,13 @@
     step1Scenario: false,
     step3Assist: false,
     simpleStep3Full: false,
+    petExpanded: false,
     confirmDeletePkgId: null,
     deletedPkgUndo: null,
     petInteractionReply: null,
-    petManualState: null
+    petManualState: null,
+    editingInvPhotoTemp: null,
+    actionPrefill: null
   };
   var systemPrefState = {
     dark: typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : false,
@@ -29,6 +33,48 @@
       state.draft.assistData = Assist.createEmptyAssistData();
     }
     return state.draft.assistData;
+  }
+
+  function ensurePointsLedger() {
+    if (!state.pointsLedger || typeof state.pointsLedger !== 'object') {
+      state.pointsLedger = Phase2.createEmptyPointsLedger();
+    }
+    return state.pointsLedger;
+  }
+
+  function ensureInventoryDraft() {
+    if (!state.inventoryDraft || typeof state.inventoryDraft !== 'object') {
+      state.inventoryDraft = Store.createEmptyInventoryDraft();
+    }
+    return state.inventoryDraft;
+  }
+
+  function ensureServiceCandidates() {
+    if (!Array.isArray(state.serviceCandidates)) {
+      state.serviceCandidates = [];
+    }
+    return state.serviceCandidates;
+  }
+
+  function syncInventoryDraftFromDom() {
+    var idraft = ensureInventoryDraft();
+    var fields = [
+      ['invNewName', 'name'],
+      ['invNewCat', 'category'],
+      ['invNewSpec', 'spec'],
+      ['invNewPurpose', 'purpose'],
+      ['invNewQty', 'quantity'],
+      ['invNewCond', 'condition'],
+      ['invNewHolding', 'holdingStatus'],
+      ['invNewDate', 'acquiredDate'],
+      ['invNewFollowDays', 'followUpDays'],
+      ['invNewPlan', 'plan']
+    ];
+    for (var i = 0; i < fields.length; i++) {
+      var el = document.getElementById(fields[i][0]);
+      if (el) idraft[fields[i][1]] = el.value;
+    }
+    return idraft;
   }
 
   function ensurePackagingDraft() {
@@ -151,7 +197,7 @@
     if (active.id) {
       desc.selector = '#' + active.id;
     } else {
-      var attrs = ['data-tab', 'data-action', 'data-mod', 'data-field', 'data-status', 'data-id', 'data-step', 'data-sub', 'data-tone', 'data-species', 'data-accessory', 'data-compare-id', 'data-pref-key', 'data-pref-val', 'data-event-id', 'data-field-input', 'data-prod-field', 'data-later-date', 'data-later-status', 'data-later-alt-action', 'data-mode', 'data-purpose', 'data-assist-mod', 'data-assist-field', 'data-b-activity', 'data-pet-act', 'data-pkg-field'];
+      var attrs = ['data-tab', 'data-action', 'data-mod', 'data-field', 'data-status', 'data-id', 'data-step', 'data-sub', 'data-tone', 'data-species', 'data-accessory', 'data-background', 'data-redeem-id', 'data-compare-id', 'data-pref-key', 'data-pref-val', 'data-event-id', 'data-field-input', 'data-prod-field', 'data-later-date', 'data-later-status', 'data-later-alt-action', 'data-mode', 'data-purpose', 'data-assist-mod', 'data-assist-field', 'data-b-activity', 'data-pet-act', 'data-pkg-field', 'data-inv-draft', 'data-svc-id', 'data-svc-type'];
       var parts = [];
       for (var i = 0; i < attrs.length; i++) {
         var v = active.getAttribute(attrs[i]);
@@ -360,6 +406,7 @@
     return getActiveInventory().filter(function (item) {
       if (cat && item.category === cat) return true;
       if (item.purpose && nameStr && item.purpose.toLowerCase().indexOf(nameStr.slice(0, 3)) !== -1) return true;
+      if (item.spec && nameStr && item.spec.toLowerCase().indexOf(nameStr.slice(0, 3)) !== -1) return true;
       return false;
     });
   }
@@ -622,7 +669,32 @@
         '<circle cx="93" cy="50" r="4" fill="#fde047"/><circle cx="85" cy="48" r="4" fill="#fde047"/>' +
         '<circle cx="90" cy="45" r="3.2" fill="#d97706"/></g>';
     }
+    if (accessory === 'acc_bamboo_hat') {
+      return '<g aria-hidden="true">' +
+        '<path d="M36 39 L64 17 L92 39 Q64 44 36 39 Z" fill="#d4be87" stroke="#6b5828" stroke-width="1.8" stroke-linejoin="round"/>' +
+        '<path d="M46 35 Q64 38 82 35" fill="none" stroke="#0d6b63" stroke-width="2.4" stroke-linecap="round"/></g>';
+    }
+    if (accessory === 'acc_explorer_bag') {
+      return '<g aria-hidden="true">' +
+        '<path d="M44 74 L84 95" stroke="#5b4631" stroke-width="2.6" stroke-linecap="round"/>' +
+        '<rect x="78" y="84" width="22" height="17" rx="4" fill="#c9a875" stroke="#5b4631" stroke-width="1.8"/>' +
+        '<path d="M78 90 H100" stroke="#5b4631" stroke-width="1.5"/>' +
+        '<circle cx="89" cy="92" r="2" fill="#0d6b63"/></g>';
+    }
+    if (accessory === 'acc_lantern') {
+      return '<g aria-hidden="true">' +
+        '<path d="M97 72 V80" stroke="#475569" stroke-width="2"/>' +
+        '<rect x="91" y="80" width="12" height="16" rx="4" fill="#fde68a" stroke="#92400e" stroke-width="1.8"/>' +
+        '<circle cx="97" cy="88" r="3" fill="#f59e0b"/></g>';
+    }
     return '';
+  }
+
+  function getPetStageBgClass(bgId) {
+    if (bgId === 'bg_mist_forest') return 'pet-bg-mist_forest';
+    if (bgId === 'bg_wetland_breeze') return 'pet-bg-wetland_breeze';
+    if (bgId === 'bg_starry_ridge') return 'pet-bg-starry_ridge';
+    return 'pet-bg-default';
   }
 
   /**
@@ -775,6 +847,14 @@
     aside.classList.remove('hidden');
 
     var speciesInfo = getWildlifeInfo(state.pet.species);
+    var ledger = ensurePointsLedger();
+    var activeBg = Phase2.isCosmeticUnlocked('background', state.pet.background, ledger) ? (state.pet.background || 'bg_default') : 'bg_default';
+    var activeAcc = Phase2.isCosmeticUnlocked('accessory', state.pet.accessory, ledger) ? (state.pet.accessory || 'none') : 'none';
+    state.pet.background = activeBg;
+    state.pet.accessory = activeAcc;
+    var bgClass = getPetStageBgClass(activeBg);
+    var bgInfo = Phase2.getBackgroundInfo(activeBg);
+
     var growth = getGrowthStage(state.pet.recordPoints);
     var pct = growth.nextAt ? Math.min(100, Math.round((state.pet.recordPoints / growth.nextAt) * 100)) : 100;
     var p = state.draft.product;
@@ -815,16 +895,34 @@
           '<button type="button" class="btn-ghost" data-action="clear-pet-reply" style="min-height:28px;padding:0.1rem 0.4rem;">返回步驟提示</button></div>'
       : '';
 
+    var animOn = state.pet.animationsEnabled &&
+      state.preferences.reduceMotion !== 'on' &&
+      !(state.preferences.reduceMotion === 'system' && systemPrefState.reducedMotion);
+
+    // 預設收合為約 260–320px 精簡小格：僅顯示小圖、名稱、點數餘額與開啟按鈕（詳細對話、環保提醒與換裝展開再看）
+    if (!runtimeUiOpen.petExpanded) {
+      aside.innerHTML =
+        '<div class="pet-dock-bar" id="petCompactDock" role="region" aria-label="EcoPet 夥伴小格入口">' +
+          '<div class="pet-dock-main">' +
+            '<div class="pet-mini-avatar ' + bgClass + '" aria-hidden="true">' +
+              buildWildlifeSvg(state.pet.species, activeAcc, effectiveMood) +
+            '</div>' +
+            '<div class="pet-dock-meta">' +
+              '<span class="pet-dock-name">' + escapeHtml(speciesInfo.name) + '</span>' +
+              '<span class="pet-dock-balance">點數 ' + ledger.balance + ' 點</span>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="btn btn-sm pet-dock-open-btn" id="petDockToggle" data-action="toggle-pet-expanded" aria-expanded="false" aria-controls="petStudioDrawer" aria-label="開啟 ' + escapeHtml(speciesInfo.name) + ' 夥伴空間（對話、環保提醒與換裝）">開啟</button>' +
+        '</div>';
+      return;
+    }
+
     var tones = [
       { id: 'rational', label: '理性' },
       { id: 'lively', label: '活潑' },
       { id: 'gentle', label: '溫柔' },
       { id: 'curious', label: '探索' }
     ];
-
-    var animOn = state.pet.animationsEnabled &&
-      state.preferences.reduceMotion !== 'on' &&
-      !(state.preferences.reduceMotion === 'system' && systemPrefState.reducedMotion);
 
     var speciesBtns = (Data.WILDLIFE_SPECIES || []).map(function (sp) {
       var active = (state.pet.species || 'leopard_cat') === sp.id;
@@ -834,64 +932,117 @@
         escapeHtml(shortLabel) + '</button>';
     }).join('');
 
-    var accBtns = (Data.PET_ACCESSORIES || []).map(function (ac) {
-      var active = (state.pet.accessory || 'none') === ac.id;
+    var freeAccBtns = (Data.PET_ACCESSORIES || []).map(function (ac) {
+      var active = activeAcc === ac.id;
       return '<button type="button" class="tone-pill ' + (active ? 'active' : '') +
         '" data-action="set-pet-accessory" data-accessory="' + ac.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
-        escapeHtml(ac.name) + '</button>';
+        escapeHtml(ac.name) + '（免費）</button>';
     }).join('');
 
+    var freeBgBtn = '<button type="button" class="tone-pill ' + (activeBg === 'bg_default' ? 'active' : '') +
+      '" data-action="set-pet-background" data-background="bg_default" aria-pressed="' + (activeBg === 'bg_default' ? 'true' : 'false') + '">淺山米白（免費）</button>';
+
+    var redeemCardsHtml = Phase2.REDEEMABLE_ITEMS.map(function (it) {
+      var unlocked = ledger.unlockedItems.indexOf(it.id) !== -1;
+      var equipped = (it.kind === 'background' && activeBg === it.id) || (it.kind === 'accessory' && activeAcc === it.id);
+      var kindLabel = it.kind === 'background' ? '背景' : '配件';
+      var actionBtn = '';
+      if (unlocked) {
+        var actName = it.kind === 'background' ? 'set-pet-background' : 'set-pet-accessory';
+        var attrName = it.kind === 'background' ? 'data-background' : 'data-accessory';
+        actionBtn = '<button type="button" class="btn btn-sm ' + (equipped ? 'btn-primary' : '') + '" data-action="' + actName + '" ' + attrName + '="' + it.id + '" aria-pressed="' + (equipped ? 'true' : 'false') + '">' +
+          (equipped ? '使用中' : '套用（已解鎖）') + '</button>';
+      } else {
+        var shortage = Math.max(0, it.cost - ledger.balance);
+        actionBtn = '<button type="button" class="btn btn-sm ' + (shortage === 0 ? 'btn-primary' : '') + '" data-action="redeem-pet-item" data-redeem-id="' + it.id + '">' +
+          (shortage === 0 ? it.cost + ' 點兌換並套用' : it.cost + ' 點兌換（還差 ' + shortage + ' 點）') + '</button>';
+      }
+      return '<div class="redeem-card ' + (unlocked ? 'unlocked' : '') + '">' +
+        '<div>' +
+          '<div class="flex-between"><strong>' + escapeHtml(it.name) + '</strong><span class="tag ' + (unlocked ? 'fact' : '') + '">' + kindLabel + '・' + (unlocked ? '已解鎖' : it.cost + ' 點') + '</span></div>' +
+          '<div class="small-note" style="margin-top:0.2rem;">' + escapeHtml(it.desc) + '</div>' +
+        '</div>' +
+        actionBtn +
+      '</div>';
+    }).join('');
+
+    var ledgerEntriesHtml = ledger.entries.length === 0
+      ? '<div class="small-note">尚無點數異動。完成 1 次真實新評估分析得 +5 點、首次記錄自主決定再得 +5 點（買與不買同等；不強迫花點、無到期日）。</div>'
+      : '<ul class="ledger-list">' + ledger.entries.slice(0, 10).map(function (e) {
+          var sign = e.amount > 0 ? '+' + e.amount : String(e.amount);
+          return '<li><span>' + escapeHtml(e.reason) + '</span><span><strong class="' + (e.amount > 0 ? '' : 'muted') + '">' + sign + ' 點</strong>・' + formatDateTime(e.at) + '</span></li>';
+        }).join('') + '</ul>';
+
     aside.innerHTML =
-      '<div class="pet-card">' +
-        '<div class="flex-between" style="margin-bottom:0.45rem;">' +
-          '<strong style="font-size:0.96rem;">' + escapeHtml(speciesInfo.name) + '</strong>' +
-          '<span class="tag fact">' + escapeHtml(speciesInfo.statusTag) + '</span>' +
-        '</div>' +
-        '<div class="flex-between" style="margin-bottom:0.55rem;">' +
-          '<span class="small-note">' + escapeHtml(growth.label) + '・' + state.pet.recordPoints + ' 點思考里程</span>' +
-          '<span class="tag self">狀態：' + escapeHtml(petStateObj.label) + '</span>' +
-        '</div>' +
-        '<div class="pet-stage">' +
-          '<div class="pet-svg-wrap ' + (animOn ? 'pet-animate' : '') + '">' +
-            buildWildlifeSvg(state.pet.species, state.pet.accessory, effectiveMood) +
+      '<div class="pet-card" id="petStudioDrawer" role="region" aria-label="EcoPet 夥伴空間">' +
+        '<div class="flex-between" style="margin-bottom:0.65rem;">' +
+          '<div class="flex-row">' +
+            '<strong style="font-size:1rem;">' + escapeHtml(speciesInfo.name) + '</strong>' +
+            '<span class="tag fact">' + escapeHtml(speciesInfo.statusTag) + '</span>' +
+            '<span class="tag self">狀態：' + escapeHtml(petStateObj.label) + '</span>' +
+            '<span class="tag fact">可花點數：' + ledger.balance + ' 點</span>' +
           '</div>' +
-          '<div class="progress-bar-bg" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="思考與紀錄里程進度">' +
-            '<div class="progress-bar-fill" style="width:' + pct + '%"></div>' +
+          '<button type="button" class="btn btn-sm" id="petStudioCloseBtn" data-action="close-pet-expanded">收合回小格（Esc）</button>' +
+        '</div>' +
+        '<div class="pet-studio-grid">' +
+          '<div>' +
+            '<div class="pet-stage ' + bgClass + '">' +
+              '<div class="pet-svg-wrap ' + (animOn ? 'pet-animate' : '') + '">' +
+                buildWildlifeSvg(state.pet.species, activeAcc, effectiveMood) +
+              '</div>' +
+              '<div class="small-note" style="margin-bottom:0.35rem;">背景：' + escapeHtml(bgInfo.name) + '</div>' +
+              '<div class="progress-bar-bg" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="思考里程進度">' +
+                '<div class="progress-bar-fill" style="width:' + pct + '%"></div>' +
+              '</div>' +
+              '<div class="small-note" style="margin-top:0.35rem;">' + escapeHtml(growth.label) + '・思考里程 ' + state.pet.recordPoints + '（非可花點數）・已完成 ' + state.pet.thoughtCount + ' 次紀錄</div>' +
+            '</div>' +
+            '<div class="pet-bubble" aria-live="polite">' + bubbleHeader + escapeHtml(bubbleText) + '</div>' +
+            '<div class="pref-group-label" style="margin-bottom:0.25rem;">快速互動（本機規則，非外部 AI）</div>' +
+            '<div class="pet-quick-actions" role="group" aria-label="本機規則快速互動">' +
+              '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_purpose">核對用途</button>' +
+              '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_cooling">看冷靜期</button>' +
+              '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_inventory">盤點現品</button>' +
+              '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="encourage_me">給我鼓勵</button>' +
+            '</div>' +
           '</div>' +
-          '<div class="small-note" style="margin-top:0.35rem;">已完成 ' + state.pet.thoughtCount + ' 次思考紀錄（合理購買也值得肯定）</div>' +
-        '</div>' +
-        '<div class="pet-bubble" aria-live="polite">' + bubbleHeader + escapeHtml(bubbleText) + '</div>' +
-        '<div class="pref-group-label" style="margin-bottom:0.25rem;">快速互動（本機規則，非外部 AI）</div>' +
-        '<div class="pet-quick-actions" role="group" aria-label="本機規則快速互動">' +
-          '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_purpose">核對用途</button>' +
-          '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_cooling">看冷靜期</button>' +
-          '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_inventory">盤點現品</button>' +
-          '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="encourage_me">給我鼓勵</button>' +
-        '</div>' +
-        '<div class="pref-group-label" style="margin-bottom:0.25rem;">保育夥伴</div>' +
-        '<div class="tone-pills" role="group" aria-label="切換臺灣保育類動物夥伴">' + speciesBtns + '</div>' +
-        '<div class="pref-group-label" style="margin-bottom:0.25rem;">互動語氣</div>' +
-        '<div class="tone-pills" role="group" aria-label="切換夥伴語氣（不影響評估結論）">' +
-          tones.map(function (t) {
-            var active = state.pet.tone === t.id;
-            return '<button type="button" class="tone-pill ' + (active ? 'active' : '') +
-              '" data-action="set-pet-tone" data-tone="' + t.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + t.label + '</button>';
-          }).join('') +
-        '</div>' +
-        '<details class="disclosure-box" style="margin-bottom:0;">' +
-          '<summary>配件與夥伴設定</summary>' +
-          '<div class="disclosure-content">' +
-            '<div class="pref-group-label">自然配件（本機免費，不影響評估）</div>' +
-            '<div class="tone-pills" role="group" aria-label="選擇外觀配件">' + accBtns + '</div>' +
-            '<div class="flex-between" style="margin-bottom:0.45rem;"><span class="muted">動畫</span><button type="button" class="btn btn-sm" data-action="toggle-pet-anim" aria-pressed="' + (state.pet.animationsEnabled ? 'true' : 'false') + '">' + (state.pet.animationsEnabled ? '開' : '關') + '</button></div>' +
-            '<div class="flex-between" style="margin-bottom:0.45rem;"><span class="muted">文字提示</span><button type="button" class="btn btn-sm" data-action="toggle-pet-prompts" aria-pressed="' + (state.pet.promptsEnabled ? 'true' : 'false') + '">' + (state.pet.promptsEnabled ? '開' : '關') + '</button></div>' +
-            '<div class="flex-between" style="margin-bottom:0.45rem;"><span class="muted">句長</span><button type="button" class="btn btn-sm" data-action="toggle-pet-length" aria-pressed="' + (state.pet.textLength === 'concise' ? 'true' : 'false') + '">' + (state.pet.textLength === 'concise' ? '精簡' : '標準') + '</button></div>' +
-            '<button type="button" class="btn btn-sm" style="width:100%;" data-action="toggle-pet-enabled">關閉桌寵</button>' +
-            '<div class="small-note" style="margin-top:0.5rem;">造型僅作陪伴提醒，不代表捐款或減碳；絕不以受傷或飢餓施壓。</div>' +
+          '<div>' +
+            '<div class="pref-group-label">保育夥伴（永久免費）</div>' +
+            '<div class="tone-pills" role="group" aria-label="切換臺灣保育類動物夥伴">' + speciesBtns + '</div>' +
+            '<div class="pref-group-label">互動語氣（不影響評估）</div>' +
+            '<div class="tone-pills" role="group" aria-label="切換夥伴語氣（不影響評估結論）">' +
+              tones.map(function (t) {
+                var active = state.pet.tone === t.id;
+                return '<button type="button" class="tone-pill ' + (active ? 'active' : '') +
+                  '" data-action="set-pet-tone" data-tone="' + t.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + t.label + '</button>';
+              }).join('') +
+            '</div>' +
+            '<div class="pref-group-label">原有免費配件與背景</div>' +
+            '<div class="tone-pills" role="group" aria-label="免費配件與背景">' + freeAccBtns + freeBgBtn + '</div>' +
+            '<div class="pref-group-label">點數兌換新外觀／背景（50 點／項，累積獲得 ' + ledger.totalEarned + '・已兌換 ' + ledger.totalSpent + '）</div>' +
+            '<div class="redeem-grid" style="margin-bottom:0.65rem;">' + redeemCardsHtml + '</div>' +
+            '<details class="disclosure-box" style="margin-bottom:0.5rem;">' +
+              '<summary>點數規則與明細（餘額 ' + ledger.balance + ' 點・無到期日）</summary>' +
+              '<div class="disclosure-content">' +
+                '<div class="small-note" style="margin-bottom:0.45rem;">本帳本獨立於思考里程與外部 AI 額度：每件真實新事件完成分析 +5、首次記錄自主決定再 +5（買與不買同等、不重複領取、不追溯舊事件、不強迫花點）。</div>' +
+                ledgerEntriesHtml +
+              '</div>' +
+            '</details>' +
+            '<details class="disclosure-box" style="margin-bottom:0;">' +
+              '<summary>夥伴顯示與隱藏設定</summary>' +
+              '<div class="disclosure-content">' +
+                '<div class="flex-row" style="margin-bottom:0.5rem;">' +
+                  '<button type="button" class="btn btn-sm" data-action="toggle-pet-anim" aria-pressed="' + (state.pet.animationsEnabled ? 'true' : 'false') + '">動畫：' + (state.pet.animationsEnabled ? '開' : '關') + '</button>' +
+                  '<button type="button" class="btn btn-sm" data-action="toggle-pet-prompts" aria-pressed="' + (state.pet.promptsEnabled ? 'true' : 'false') + '">文字提示：' + (state.pet.promptsEnabled ? '開' : '關') + '</button>' +
+                  '<button type="button" class="btn btn-sm" data-action="toggle-pet-length" aria-pressed="' + (state.pet.textLength === 'concise' ? 'true' : 'false') + '">句長：' + (state.pet.textLength === 'concise' ? '精簡' : '標準') + '</button>' +
+                  '<button type="button" class="btn btn-sm" data-action="toggle-pet-enabled">隱藏桌寵</button>' +
+                '</div>' +
+                '<div class="small-note">造型僅作陪伴提醒，不代表捐款或減碳；絕不以受傷或飢餓施壓。</div>' +
+              '</div>' +
+            '</details>' +
           '</div>' +
-        '</details>' +
-      '</div>' +
-      renderEcoTipSlot();
+        '</div>' +
+        renderEcoTipSlot() +
+      '</div>';
   }
 
   /* ===========================================================
@@ -907,10 +1058,10 @@
     return '<div class="card warm" id="needsOnboardingCard">' +
       '<div class="card-header" style="margin-bottom:0.65rem;">' +
         '<div>' +
-          '<h2 class="card-title">建立「生活需要資料庫」（選填）</h2>' +
-          '<p class="card-subtitle">記下常用情境與預算方便購前對照；不需收入或帳號，可隨時略過、修改或刪除。</p>' +
+          '<h2 class="card-title">建立「生活資料庫」（選填）</h2>' +
+          '<p class="card-subtitle">記下生活與購買習慣方便購前對照；與「物品資料庫（我的物品）」分開保存，不需收入或帳號，可隨時略過、修改或刪除。</p>' +
         '</div>' +
-        '<span class="tag self">本機・選填</span>' +
+        '<span class="tag self">生活資料庫・選填</span>' +
       '</div>' +
       '<div class="flex-row">' +
         '<button type="button" class="btn btn-primary" data-action="open-profile-editor">開始建立</button>' +
@@ -932,15 +1083,15 @@
     return '<div class="card warm" id="needsProfileFormCard">' +
       '<div class="card-header">' +
         '<div>' +
-          '<h2 class="card-title">生活需要資料庫（選填）</h2>' +
-          '<p class="card-subtitle">僅存於本機，所有欄位皆可留空。</p>' +
+          '<h2 class="card-title">生活資料庫（生活與購買習慣・選填）</h2>' +
+          '<p class="card-subtitle">僅記生活情境、預算與購買習慣，與「物品資料庫（我的物品）」分開保存；全本機存放，所有欄位可留空或刪除。</p>' +
         '</div>' +
-        (inlineModal ? '<button type="button" class="btn btn-sm" data-action="close-profile-editor">收合</button>' : '') +
+        (inlineModal ? '<button type="button" class="btn btn-sm" data-action="close-profile-editor">收合</button>' : '<button type="button" class="btn btn-sm" data-action="goto-tab" data-tab="inventory">前往物品資料庫 →</button>') +
       '</div>' +
       '<div class="form-grid">' +
         '<div class="form-field full">' +
-          '<label for="profLifeContexts">生活情境與重視用途（本人自述，選填）</label>' +
-          '<input type="text" id="profLifeContexts" placeholder="例：每日通勤、租屋小空間、耐用好修" value="' + escapeHtml(prof.lifeContexts) + '" />' +
+          '<label for="profLifeContexts">生活情境與習慣（選填）</label>' +
+          '<input type="text" id="profLifeContexts" placeholder="例：每日通勤、自備飲水、租屋空間小" value="' + escapeHtml(prof.lifeContexts) + '" />' +
         '</div>' +
         '<div class="form-field full">' +
           '<span class="pref-group-label">常見日常需要（可複選）</span>' +
@@ -963,8 +1114,8 @@
           '</select>' +
         '</div>' +
         '<div class="form-field">' +
-          '<label for="profNotes">購前備忘（選填）</label>' +
-          '<input type="text" id="profNotes" placeholder="例：超過 1,000 元先放稍後想想 3 天" value="' + escapeHtml(prof.notes) + '" />' +
+          '<label for="profNotes">購買習慣與備忘（選填）</label>' +
+          '<input type="text" id="profNotes" placeholder="例：常因免運加購；超過 1,000 元先想 3 天" value="' + escapeHtml(prof.notes) + '" />' +
         '</div>' +
       '</div>' +
       '<div class="primary-action-footer">' +
@@ -1935,6 +2086,66 @@
     }).join('') + '</ul>';
   }
 
+  function renderCurrentConsumptionAnalysisHtml(analysis, compact) {
+    if (!analysis) return '';
+    var insufficientHtml = analysis.hasInsufficientData
+      ? '<div class="notice warn">' + escapeHtml(analysis.insufficientDataNotice) + '</div>'
+      : '';
+
+    var basisHtml = analysis.userBasis.length === 0
+      ? '<div class="muted">尚未填入檢核回答（僅勾選情境標籤不構成分析依據）。</div>'
+      : '<ul class="report-list">' + analysis.userBasis.map(function (b) {
+          return '<li><span class="tag self">' + escapeHtml(b.scope) + '</span> <strong>' + escapeHtml(b.label) + '：</strong>' + escapeHtml(b.value) + '</li>';
+        }).join('') + '</ul>';
+
+    var situationsHtml = analysis.situationDetails.length === 0
+      ? '<div class="small-note">本次未勾選特定 A–E 情境（採一般生活需要檢核）。</div>'
+      : '<ul class="report-list">' + analysis.situationDetails.map(function (s) {
+          return '<li><span class="tag ' + (s.hasSubstantiveInput ? 'fact' : 'warn') + '">' + escapeHtml(s.moduleId + '・' + s.name) + '</span> ' + escapeHtml(s.evidenceText) + '</li>';
+        }).join('') + '</ul>';
+
+    var actionsHtml = '<ul class="report-list">' + analysis.actionableNextSteps.map(function (a) {
+      return '<li>• ' + escapeHtml(a) + '</li>';
+    }).join('') + '</ul>';
+
+    var gapsHtml = analysis.missingOrSkipped.length === 0
+      ? '<div class="small-note">目前檢核欄位皆已處理（標記「不適用」項目不列為缺漏）。</div>'
+      : '<ul class="report-list">' + analysis.missingOrSkipped.map(function (g) {
+          return '<li><span class="tag ' + (g.status === 'skipped' ? 'warn' : '') + '">' + (g.status === 'skipped' ? '已跳過' : '未回答') + '</span> ' + escapeHtml(g.text) + '</li>';
+        }).join('') + '</ul>';
+
+    var reasonsSplitHtml = compact
+      ? '<div class="split-grid" style="margin-top:0.65rem;">' +
+          '<div><div class="pref-group-label">支持購買理由</div>' + renderProvenanceList(analysis.reasonsToBuy, '尚無明確項目。') + '</div>' +
+          '<div><div class="pref-group-label">支持暫緩理由</div>' + renderProvenanceList(analysis.reasonsToPause, '尚無明確項目。') + '</div>' +
+        '</div>'
+      : '';
+
+    return '<div class="box-panel soft" id="consumptionAnalysisPanel">' +
+      '<div class="flex-between" style="margin-bottom:0.45rem;">' +
+        '<h4 style="margin:0;">消費情境分析（非人格或心理量表）</h4>' +
+        '<span class="tag rule">單次情境分析・無分數</span>' +
+      '</div>' +
+      '<div class="small-note" style="margin-bottom:0.55rem;">' + escapeHtml(analysis.framingNotice) + '</div>' +
+      insufficientHtml +
+      '<div class="split-grid">' +
+        '<div><div class="pref-group-label">本人填答依據</div>' + basisHtml +
+          '<div class="pref-group-label" style="margin-top:0.55rem;">已選情境拆解</div>' + situationsHtml +
+        '</div>' +
+        '<div><div class="pref-group-label">可做行動</div>' + actionsHtml +
+          '<div class="pref-group-label" style="margin-top:0.55rem;">缺漏與待補充</div>' + gapsHtml +
+          (analysis.notApplicableList.length > 0
+            ? '<div class="small-note" style="margin-top:0.35rem;">已標不適用（不當缺漏）：' + escapeHtml(analysis.notApplicableList.map(function (x) { return x.label; }).join('、')) + '</div>'
+            : '') +
+        '</div>' +
+      '</div>' +
+      reasonsSplitHtml +
+      (!compact
+        ? '<div class="flex-row" style="margin-top:0.65rem;"><button type="button" class="btn btn-sm" data-action="goto-tab" data-tab="review" data-open-sub="analysis">查看完整歷史消費情境傾向 →</button></div>'
+        : '') +
+    '</div>';
+  }
+
   function renderStep4() {
     var d = state.draft;
     if (!d.product) return '<div class="card">請先選擇或輸入商品。</div>';
@@ -1955,6 +2166,13 @@
     }
 
     var asm = d.assessment;
+    var currentAnalysis = Phase2.analyzeCurrentEvent({
+      product: d.product,
+      selectedModules: d.selectedModules,
+      answers: d.answers,
+      assistData: ensureDraftAssist(),
+      assessment: asm
+    });
     var sec = asm.sections;
     var altHtml = sec.availableAlternatives.length === 0
       ? '<div class="muted">此品類目前無預設公開替代建議，可先盤點手邊既有物品。</div>'
@@ -2022,6 +2240,8 @@
       '</div>' +
 
       '<div class="small-note" style="margin-bottom:0.75rem;">圖例：<span class="tag fact">來源（未核驗）</span> <span class="tag self">本人自述</span> <span class="tag calc">數學試算</span> <span class="tag plan">計畫（未執行）</span> <span class="tag rule">規則整理</span></div>' +
+
+      renderCurrentConsumptionAnalysisHtml(currentAnalysis, false) +
 
       bodySectionsHtml +
 
@@ -2297,57 +2517,110 @@
 
     var activeItems = getActiveInventory();
     var historicalItems = getHistoricalInventory();
+    var idraft = ensureInventoryDraft();
+    var hasDraftContent = Boolean(idraft.name || idraft.spec || idraft.purpose || idraft.photoDataUrl);
+    var draftPhotoPreview = idraft.photoDataUrl
+      ? '<div class="flex-row" style="margin-top:0.55rem;align-items:flex-start;">' +
+          '<img class="inv-thumb" src="' + escapeHtml(idraft.photoDataUrl) + '" alt="物品草稿照片預覽" />' +
+          '<div>' +
+            '<div class="small-note"><strong>' + escapeHtml(idraft.photoFileName || '已選擇本機照片') + '</strong></div>' +
+            '<div style="margin-top:0.25rem;"><span class="tag self">本機預覽・未做 OCR・不上傳雲端</span></div>' +
+            '<div class="flex-row" style="margin-top:0.4rem;">' +
+              '<label class="btn btn-sm" for="invPhotoFile" style="cursor:pointer;">替換照片</label>' +
+              '<button type="button" class="btn-ghost" data-action="remove-inv-draft-photo">移除照片</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      : '<div class="small-note" style="margin-top:0.35rem;">支援 JPG、PNG、WebP（上限 5 MB）；僅存本機，未做 OCR、不上傳雲端。</div>';
 
-    var createForm = '<details class="disclosure-box" style="margin-bottom:1rem;" ' + (activeItems.length === 0 && historicalItems.length === 0 ? 'open' : '') + '>' +
-      '<summary>+ 新增物品（本人自述，選填）</summary>' +
+    var createForm = '<details class="disclosure-box" id="invCreateDisclosure" style="margin-bottom:1rem;" ' + ((activeItems.length === 0 && historicalItems.length === 0) || hasDraftContent ? 'open' : '') + '>' +
+      '<summary>+ 新增物品至物品資料庫（可附本機照片／手機相機，選填）</summary>' +
       '<div class="disclosure-content">' +
         '<div class="form-grid">' +
           '<div class="form-field">' +
             '<label for="invNewName">物品名稱 *</label>' +
-            '<input type="text" id="invNewName" placeholder="例如：銀色不鏽鋼保溫杯 480ml" />' +
+            '<input type="text" id="invNewName" data-inv-draft="name" placeholder="例如：銀色不鏽鋼保溫杯 480ml" value="' + escapeHtml(idraft.name || '') + '" />' +
           '</div>' +
           '<div class="form-field">' +
             '<label for="invNewCat">品類</label>' +
-            '<select id="invNewCat">' + Data.CATEGORIES.map(function (c) { return '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + '</option>'; }).join('') + '</select>' +
+            '<select id="invNewCat" data-inv-draft="category">' + Data.CATEGORIES.map(function (c) { return '<option value="' + escapeHtml(c) + '"' + ((idraft.category || '生活日用') === c ? ' selected' : '') + '>' + escapeHtml(c) + '</option>'; }).join('') + '</select>' +
           '</div>' +
-          '<div class="form-field full">' +
-            '<label for="invNewPurpose">主要用途（用途庫存，選填）</label>' +
-            '<input type="text" id="invNewPurpose" placeholder="例如：每天通勤裝熱水與咖啡，減少一次性容器" />' +
+          '<div class="form-field">' +
+            '<label for="invNewSpec">規格／型號（選填）</label>' +
+            '<input type="text" id="invNewSpec" data-inv-draft="spec" placeholder="例如：480ml、USB-C、M 號" value="' + escapeHtml(idraft.spec || '') + '" />' +
+          '</div>' +
+          '<div class="form-field">' +
+            '<label for="invNewHolding">持有狀態</label>' +
+            '<select id="invNewHolding" data-inv-draft="holdingStatus">' +
+              Object.keys(holdingLabels).map(function (k) {
+                var curH = idraft.holdingStatus || 'active';
+                return '<option value="' + k + '"' + (curH === k ? ' selected' : '') + '>' + holdingLabels[k] + '</option>';
+              }).join('') +
+            '</select>' +
           '</div>' +
           '<div class="form-field">' +
             '<label for="invNewQty">數量／餘量</label>' +
-            '<input type="text" id="invNewQty" placeholder="例如：1 個、約剩 1/2 瓶" />' +
+            '<input type="text" id="invNewQty" data-inv-draft="quantity" placeholder="例如：1 個、約剩 1/2 瓶" value="' + escapeHtml(idraft.quantity || '') + '" />' +
           '</div>' +
           '<div class="form-field">' +
             '<label for="invNewCond">目前物況</label>' +
-            '<input type="text" id="invNewCond" placeholder="例如：良好、僅墊圈老化可更換" />' +
+            '<input type="text" id="invNewCond" data-inv-draft="condition" placeholder="例如：良好、僅墊圈老化可更換" value="' + escapeHtml(idraft.condition || '') + '" />' +
+          '</div>' +
+          '<div class="form-field full">' +
+            '<label for="invNewPurpose">主要用途（用途庫存，選填）</label>' +
+            '<input type="text" id="invNewPurpose" data-inv-draft="purpose" placeholder="例如：每天通勤裝熱水與咖啡，減少一次性容器" value="' + escapeHtml(idraft.purpose || '') + '" />' +
           '</div>' +
           '<div class="form-field">' +
             '<label for="invNewDate">取得／購入日期</label>' +
-            '<input type="date" id="invNewDate" value="' + Store.todayStr() + '" />' +
+            '<input type="date" id="invNewDate" data-inv-draft="acquiredDate" value="' + escapeHtml(idraft.acquiredDate || Store.todayStr()) + '" />' +
           '</div>' +
           '<div class="form-field">' +
             '<label for="invNewFollowDays">自願使用追蹤期限（非強制）</label>' +
-            '<select id="invNewFollowDays">' +
-              '<option value="0">不啟用追蹤提醒</option>' +
+            '<select id="invNewFollowDays" data-inv-draft="followUpDays">' +
+              '<option value="0"' + (String(idraft.followUpDays) === '0' ? ' selected' : '') + '>不啟用追蹤提醒</option>' +
               Data.REVIEW_WINDOW_OPTIONS.map(function (o) {
-                return '<option value="' + o.days + '"' + (o.days === 30 ? ' selected' : '') + '>' + escapeHtml(o.label) + '</option>';
+                return '<option value="' + o.days + '"' + (String(idraft.followUpDays || '30') === String(o.days) ? ' selected' : '') + '>' + escapeHtml(o.label) + '</option>';
               }).join('') +
             '</select>' +
           '</div>' +
           '<div class="form-field full">' +
             '<label for="invNewPlan">延續使用／保養計畫（選填）</label>' +
-            '<input type="text" id="invNewPlan" placeholder="例如：用完再補貨、優先更換零件而非整組重買" />' +
+            '<input type="text" id="invNewPlan" data-inv-draft="plan" placeholder="例如：用完再補貨、優先更換零件而非整組重買" value="' + escapeHtml(idraft.plan || '') + '" />' +
           '</div>' +
         '</div>' +
-        '<div style="margin-top:0.75rem;">' +
-          '<button type="button" class="btn btn-primary" data-action="create-inv">新增至我的物品</button>' +
+        '<div class="upload-box" style="margin-top:0.75rem;margin-bottom:0.75rem;">' +
+          '<div class="flex-between">' +
+            '<strong>物品照片（選填・本機／手機相機）</strong>' +
+            '<div class="flex-row">' +
+              '<label class="btn btn-sm" for="invPhotoFile" style="cursor:pointer;">' + (idraft.photoDataUrl ? '替換本機照片' : '選擇本機照片') + '</label>' +
+              '<input type="file" id="invPhotoFile" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" class="sr-only" />' +
+              '<label class="btn btn-sm" for="invCameraFile" style="cursor:pointer;">手機相機拍攝</label>' +
+              '<input type="file" id="invCameraFile" accept="image/*" capture="environment" class="sr-only" />' +
+            '</div>' +
+          '</div>' +
+          draftPhotoPreview +
+        '</div>' +
+        '<div class="flex-row">' +
+          '<button type="button" class="btn btn-primary" data-action="create-inv">新增至物品資料庫</button>' +
+          '<button type="button" class="btn btn-sm" data-action="reset-inv-draft">清空草稿</button>' +
         '</div>' +
       '</div>' +
     '</details>';
 
     function renderInvCard(item, isHistory) {
       if (state.ui.editingInventoryId === item.id) {
+        var editPhotoObj = (runtimeUiOpen.editingInvPhotoTemp && runtimeUiOpen.editingInvPhotoTemp.id === item.id)
+          ? runtimeUiOpen.editingInvPhotoTemp
+          : { photoDataUrl: item.photoDataUrl || '', photoFileName: item.photoFileName || '' };
+        var editPhotoHtml = editPhotoObj.photoDataUrl
+          ? '<div class="flex-row" style="margin-top:0.45rem;align-items:flex-start;">' +
+              '<img class="inv-thumb" src="' + escapeHtml(editPhotoObj.photoDataUrl) + '" alt="編輯中物品照片預覽" />' +
+              '<div>' +
+                '<div class="small-note">' + escapeHtml(editPhotoObj.photoFileName || '已附加本機照片') + '（未做 OCR、不上傳雲端）</div>' +
+                '<button type="button" class="btn-ghost" data-action="remove-edit-inv-photo">移除照片</button>' +
+              '</div>' +
+            '</div>'
+          : '<div class="small-note" style="margin-top:0.3rem;">目前未附照片（選填，JPG／PNG／WebP，上限 5 MB）。</div>';
         return '<div class="box-panel warm">' +
           '<h4>編輯物品資訊</h4>' +
           '<div class="form-grid">' +
@@ -2355,17 +2628,30 @@
             '<div class="form-field"><label for="editInvCat">品類</label><select id="editInvCat">' +
               Data.CATEGORIES.map(function (c) { return '<option value="' + escapeHtml(c) + '"' + (item.category === c ? ' selected' : '') + '>' + escapeHtml(c) + '</option>'; }).join('') +
             '</select></div>' +
-            '<div class="form-field full"><label for="editInvPurpose">主要用途</label><input type="text" id="editInvPurpose" value="' + escapeHtml(item.purpose || '') + '" /></div>' +
-            '<div class="form-field"><label for="editInvQty">數量／餘量</label><input type="text" id="editInvQty" value="' + escapeHtml(item.quantity || '') + '" /></div>' +
-            '<div class="form-field"><label for="editInvCond">目前物況</label><input type="text" id="editInvCond" value="' + escapeHtml(item.condition || '') + '" /></div>' +
+            '<div class="form-field"><label for="editInvSpec">規格／型號（選填）</label><input type="text" id="editInvSpec" value="' + escapeHtml(item.spec || '') + '" /></div>' +
             '<div class="form-field"><label for="editInvHolding">持有狀態</label><select id="editInvHolding">' +
               Object.keys(holdingLabels).map(function (k) {
                 var curH = item.holdingStatus || 'active';
                 return '<option value="' + k + '"' + (curH === k ? ' selected' : '') + '>' + holdingLabels[k] + '</option>';
               }).join('') +
             '</select></div>' +
+            '<div class="form-field full"><label for="editInvPurpose">主要用途</label><input type="text" id="editInvPurpose" value="' + escapeHtml(item.purpose || '') + '" /></div>' +
+            '<div class="form-field"><label for="editInvQty">數量／餘量</label><input type="text" id="editInvQty" value="' + escapeHtml(item.quantity || '') + '" /></div>' +
+            '<div class="form-field"><label for="editInvCond">目前物況</label><input type="text" id="editInvCond" value="' + escapeHtml(item.condition || '') + '" /></div>' +
             '<div class="form-field"><label for="editInvDueDate">自願追蹤期限（回顧日期）</label><input type="date" id="editInvDueDate" value="' + escapeHtml((item.followUpConfig && item.followUpConfig.dueDate) || '') + '" /></div>' +
             '<div class="form-field full"><label for="editInvPlan">延續使用計畫</label><input type="text" id="editInvPlan" value="' + escapeHtml(item.plan || '') + '" /></div>' +
+          '</div>' +
+          '<div class="upload-box" style="margin-top:0.65rem;margin-bottom:0.65rem;">' +
+            '<div class="flex-between">' +
+              '<strong>物品照片（本機／手機相機）</strong>' +
+              '<div class="flex-row">' +
+                '<label class="btn btn-sm" for="editInvPhotoFile" style="cursor:pointer;">' + (editPhotoObj.photoDataUrl ? '替換照片' : '選擇照片') + '</label>' +
+                '<input type="file" id="editInvPhotoFile" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" class="sr-only" />' +
+                '<label class="btn btn-sm" for="editInvCameraFile" style="cursor:pointer;">手機相機拍攝</label>' +
+                '<input type="file" id="editInvCameraFile" accept="image/*" capture="environment" class="sr-only" />' +
+              '</div>' +
+            '</div>' +
+            editPhotoHtml +
           '</div>' +
           '<div class="flex-row" style="margin-top:0.75rem;">' +
             '<button type="button" class="btn btn-primary btn-sm" data-action="save-inv-edit" data-id="' + item.id + '">儲存修改</button>' +
@@ -2376,25 +2662,44 @@
 
       var logsHtml = (item.actionLogs && item.actionLogs.length > 0)
         ? '<ul class="report-list" style="margin-top:0.5rem;">' + item.actionLogs.map(function (lg) {
-            return '<li><span class="tag fact">' + escapeHtml(actionTypeLabels[lg.type] || lg.type) + '</span> ' +
-              escapeHtml(lg.date) + ' — ' + escapeHtml(lg.note) +
-              (lg.cost ? ' <span class="tag">費用 NT$' + escapeHtml(lg.cost) + '</span>' : '') + '</li>';
+            var isPlan = Phase2.isPlannedActionLog(lg);
+            return '<li class="flex-between">' +
+              '<span>' +
+                (isPlan
+                  ? '<span class="tag plan">計畫・未完成（不算成果）</span> <span class="tag">' + escapeHtml(actionTypeLabels[lg.type] || lg.type) + '</span> '
+                  : '<span class="tag fact">' + escapeHtml(actionTypeLabels[lg.type] || lg.type) + '</span> ') +
+                escapeHtml(lg.date) + ' — ' + escapeHtml(lg.note) +
+                (lg.cost ? ' <span class="tag">費用 NT$' + escapeHtml(lg.cost) + '</span>' : '') +
+              '</span>' +
+              (isPlan && lg.id
+                ? '<button type="button" class="btn-ghost" data-action="delete-inv-action" data-inv-id="' + escapeHtml(item.id) + '" data-log-id="' + escapeHtml(lg.id) + '" style="min-height:30px;padding:0.1rem 0.45rem;">移除計畫</button>'
+                : '') +
+            '</li>';
           }).join('') + '</ul>'
         : '';
 
+      var prefillAct = (runtimeUiOpen.actionPrefill && runtimeUiOpen.actionPrefill.invId === item.id)
+        ? runtimeUiOpen.actionPrefill
+        : null;
+      var defaultExecStatus = (prefillAct && prefillAct.executionStatus === 'planned') ? 'planned' : 'completed';
       var addActionBox = state.ui.addingActionInventoryId === item.id
         ? '<div class="box-panel soft" style="margin-top:0.65rem;">' +
-            '<h4>新增使用／維修／借用／轉贈紀錄</h4>' +
+            '<h4>' + (defaultExecStatus === 'planned' ? '新增物品服務計畫／詢價備忘（未完成・不算成果）' : '新增使用／維修／借用／轉贈紀錄') + '</h4>' +
+            '<div class="small-note" style="margin-bottom:0.55rem;">若只是收藏候選廠商、詢價或選服務，請保持「計畫／詢價（未完成）」：不會變更持有狀態，也不計入已完成維修／轉售成果。</div>' +
             '<div class="form-grid">' +
+              '<div class="form-field"><label for="actLogExecStatus">紀錄性質</label><select id="actLogExecStatus">' +
+                '<option value="planned"' + (defaultExecStatus === 'planned' ? ' selected' : '') + '>計畫／詢價／選服務（未完成，不算成果）</option>' +
+                '<option value="completed"' + (defaultExecStatus === 'completed' ? ' selected' : '') + '>本人已實際完成此行動</option>' +
+              '</select></div>' +
               '<div class="form-field"><label for="actLogType">行動類型</label><select id="actLogType">' +
-                Object.keys(actionTypeLabels).map(function (k) { return '<option value="' + k + '">' + actionTypeLabels[k] + '</option>'; }).join('') +
+                Object.keys(actionTypeLabels).map(function (k) { return '<option value="' + k + '"' + (prefillAct && prefillAct.type === k ? ' selected' : '') + '>' + actionTypeLabels[k] + '</option>'; }).join('') +
               '</select></div>' +
               '<div class="form-field"><label for="actLogDate">日期</label><input type="date" id="actLogDate" value="' + Store.todayStr() + '" /></div>' +
-              '<div class="form-field"><label for="actLogNote">紀錄說明 *</label><input type="text" id="actLogNote" placeholder="例如：更換原廠墊圈繼續使用、借給室友一週" /></div>' +
-              '<div class="form-field"><label for="actLogCost">相關花費或佐證備註（選填）</label><input type="text" id="actLogCost" placeholder="例如：60（選填）" /></div>' +
+              '<div class="form-field"><label for="actLogCost">相關花費或預估備註（選填）</label><input type="text" id="actLogCost" placeholder="例如：60（選填）" /></div>' +
+              '<div class="form-field full"><label for="actLogNote">紀錄說明 *</label><input type="text" id="actLogNote" placeholder="例如：詢問墊圈更換報價、或實際完成清潔保養" value="' + escapeHtml(prefillAct ? prefillAct.note : '') + '" /></div>' +
             '</div>' +
             '<div class="flex-row" style="margin-top:0.65rem;">' +
-              '<button type="button" class="btn btn-primary btn-sm" data-action="save-inv-action" data-id="' + item.id + '">寫入紀錄</button>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-action="save-inv-action" data-id="' + item.id + '">儲存紀錄</button>' +
               '<button type="button" class="btn btn-sm" data-action="cancel-inv-action">取消</button>' +
             '</div>' +
           '</div>'
@@ -2457,25 +2762,35 @@
           '</div>'
         : '';
 
+      var itemPhotoHtml = item.photoDataUrl
+        ? '<img class="inv-thumb" src="' + escapeHtml(item.photoDataUrl) + '" alt="' + escapeHtml(item.name) + ' 物品照片" />'
+        : '';
+
       return '<div class="box-panel ' + (isHistory ? 'warm' : '') + '">' +
-        '<div class="flex-between">' +
-          '<div class="flex-row"><strong>' + escapeHtml(item.name) + '</strong> <span class="tag">' + escapeHtml(item.category) + '</span> ' +
-            (isHistory
-              ? '<span class="tag warn">' + escapeHtml(holdingLabels[item.holdingStatus] || '歷史紀錄') + '</span>'
-              : '<span class="tag self">本人自述・持有中</span>') +
+        '<div class="flex-between" style="align-items:flex-start;">' +
+          '<div class="flex-row" style="align-items:flex-start;">' +
+            itemPhotoHtml +
+            '<div>' +
+              '<div class="flex-row"><strong>' + escapeHtml(item.name) + '</strong> <span class="tag">' + escapeHtml(item.category) + '</span> ' +
+                (item.spec ? '<span class="tag">' + escapeHtml(item.spec) + '</span> ' : '') +
+                (isHistory
+                  ? '<span class="tag warn">' + escapeHtml(holdingLabels[item.holdingStatus] || '歷史紀錄') + '</span>'
+                  : '<span class="tag self">本人自述・持有中</span>') +
+              '</div>' +
+              '<div style="font-size:0.86rem;margin-top:0.3rem;"><strong>主要用途：</strong>' + escapeHtml(item.purpose || '未填寫') + '</div>' +
+              '<div class="small-note" style="margin-top:0.2rem;">數量／餘量：' + escapeHtml(item.quantity || '1 件') +
+                '｜物況：' + escapeHtml(item.condition || '良好') +
+                '｜取得日：' + escapeHtml(item.acquiredDate || '未填') +
+                (item.followUpConfig && item.followUpConfig.dueDate ? '｜追蹤回顧日：' + escapeHtml(item.followUpConfig.dueDate) : '') +
+              '</div>' +
+              (item.plan ? '<div class="small-note" style="margin-top:0.15rem;">延續計畫：' + escapeHtml(item.plan) + '</div>' : '') +
+            '</div>' +
           '</div>' +
           '<div class="flex-row">' +
             '<button type="button" class="btn-ghost" data-action="edit-inv" data-id="' + item.id + '">編輯</button>' +
             '<button type="button" class="btn-ghost" data-action="delete-inv" data-id="' + item.id + '">刪除</button>' +
           '</div>' +
         '</div>' +
-        '<div style="font-size:0.86rem;margin-top:0.3rem;"><strong>主要用途：</strong>' + escapeHtml(item.purpose || '未填寫') + '</div>' +
-        '<div class="small-note" style="margin-top:0.2rem;">數量／餘量：' + escapeHtml(item.quantity || '1 件') +
-          '｜物況：' + escapeHtml(item.condition || '良好') +
-          '｜取得日：' + escapeHtml(item.acquiredDate || '未填') +
-          (item.followUpConfig && item.followUpConfig.dueDate ? '｜追蹤回顧日：' + escapeHtml(item.followUpConfig.dueDate) : '') +
-        '</div>' +
-        (item.plan ? '<div class="small-note" style="margin-top:0.15rem;">延續計畫：' + escapeHtml(item.plan) + '</div>' : '') +
         reviewSummary +
         logsHtml +
         (!isHistory
@@ -2495,7 +2810,7 @@
       ? '<div class="empty-state">' +
           '<div class="empty-state-icon" aria-hidden="true">📦</div>' +
           '<h3>尚無持有物品紀錄</h3>' +
-          '<p>可自願記下常用品或新購物品，購前就能先盤點手邊現品。</p>' +
+          '<p>可自願記下常用品、規格與本機照片，購前就能先帶入同類現品對照。</p>' +
         '</div>'
       : activeItems.map(function (it) { return renderInvCard(it, false); }).join('');
 
@@ -2503,7 +2818,7 @@
       ? '<details class="disclosure-box" style="margin-top:1rem;">' +
           '<summary>歷史紀錄：未購入／改採替代／已轉贈（' + historicalItems.length + ' 筆・不計持有中）</summary>' +
           '<div class="disclosure-content">' +
-            '<div class="small-note" style="margin-bottom:0.6rem;">以下保留作歷史紀錄，不再計為目前持有物品。</div>' +
+            '<div class="small-note" style="margin-bottom:0.6rem;">以下保留作歷史紀錄，絕不計為目前持有物品，亦不自動刪除。</div>' +
             historicalItems.map(function (it) { return renderInvCard(it, true); }).join('') +
           '</div>' +
         '</details>'
@@ -2512,15 +2827,100 @@
     return '<div class="card">' +
       '<div class="card-header">' +
         '<div>' +
-          '<h2 class="card-title">我的物品</h2>' +
-          '<p class="card-subtitle">盤點現品與延續行動，減少重複購買與閒置。</p>' +
+          '<h2 class="card-title">物品資料庫（我的物品）</h2>' +
+          '<p class="card-subtitle">記錄你目前持有的物品與本機照片，與「生活資料庫（生活與購買習慣）」分開保存；同類現品可帶入檢核。</p>' +
         '</div>' +
-        '<span class="tag">持有 ' + activeItems.length + ' 項' + (historicalItems.length ? '・歷史 ' + historicalItems.length + ' 筆' : '') + '</span>' +
+        '<div class="flex-row">' +
+          '<span class="tag">持有 ' + activeItems.length + ' 項' + (historicalItems.length ? '・歷史 ' + historicalItems.length + ' 筆' : '') + '</span>' +
+          '<button type="button" class="btn btn-sm" data-action="goto-tab" data-tab="review" data-open-sub="profile">生活資料庫</button>' +
+          '<button type="button" class="btn btn-sm" data-action="goto-tab" data-tab="review" data-open-sub="plans">循環服務目錄</button>' +
+        '</div>' +
       '</div>' +
       createForm +
       activeHtml +
       historySection +
     '</div>';
+  }
+
+  function renderAnalysisSubTab(subNav) {
+    var hist = Phase2.analyzeHistoricalTendencies(state.events);
+    var d = state.draft;
+    var activeEventHtml = '';
+    if (d && d.product && !d.isSample) {
+      var asm = d.assessment || Adapter.getAdapter().summarizeAssessment(Engine, {
+        product: d.product,
+        selectedModules: d.selectedModules,
+        answers: d.answers,
+        assistData: ensureDraftAssist(),
+        selectedBActivities: ensureDraftAssist().B.selectedActivities,
+        activityCatalog: Data.NON_SHOPPING_ACTIVITIES,
+        inventoryItems: getMatchingInventory(d.product),
+        alternatives: getAlternativesForCategory(d.product.category),
+        needsProfile: state.needsProfile,
+        weakNetwork: isWeakNetworkActive()
+      });
+      var curAn = Phase2.analyzeCurrentEvent({
+        product: d.product,
+        selectedModules: d.selectedModules,
+        answers: d.answers,
+        assistData: ensureDraftAssist(),
+        assessment: asm
+      });
+      activeEventHtml = '<div class="card">' +
+        '<div class="flex-between" style="margin-bottom:0.55rem;">' +
+          '<h3 class="section-heading" style="margin:0;">目前進行中事件的消費分析：' + escapeHtml(curAn.productName) + '</h3>' +
+          '<button type="button" class="btn btn-sm" data-action="goto-tab" data-tab="assess">回到評估頁</button>' +
+        '</div>' +
+        renderCurrentConsumptionAnalysisHtml(curAn, true) +
+      '</div>';
+    }
+
+    var histBody = '';
+    if (hist.isEmpty) {
+      histBody = '<div class="empty-state">' +
+        '<div class="empty-state-icon" aria-hidden="true">🧭</div>' +
+        '<h3>尚無真實非示例紀錄</h3>' +
+        '<p>完成真實商品的購前評估後，這裡會依唯一事件統計 A–E 情境出現次數與決定分布；空資料絕不造分數或貼人格標籤。</p>' +
+        '<button type="button" class="btn btn-primary" data-action="goto-tab" data-tab="assess">開始評估商品</button>' +
+      '</div>';
+    } else {
+      var maxCnt = 1;
+      Engine.MODULE_IDS.forEach(function (id) {
+        if (hist.moduleCounts[id] > maxCnt) maxCnt = hist.moduleCounts[id];
+      });
+      var bars = Engine.MODULE_IDS.map(function (id) {
+        var c = hist.moduleCounts[id];
+        var pct = Math.round((c / maxCnt) * 100);
+        return '<div class="trend-bar-row">' +
+          '<span>' + id + '・' + escapeHtml(Engine.MODULES[id].name) + '</span>' +
+          '<div class="trend-bar-track" aria-hidden="true">' + (c > 0 ? '<div class="trend-bar-fill c1" style="width:' + Math.max(4, pct) + '%"></div>' : '') + '</div>' +
+          '<strong>' + c + ' 次</strong>' +
+        '</div>';
+      }).join('');
+
+      histBody = '<div class="notice warm">' + escapeHtml(hist.tendencySummary) + '</div>' +
+        '<div class="metric-grid">' +
+          '<div class="metric-box"><div class="num">' + hist.uniqueRealEventCount + ' 件</div><div class="lbl">真實唯一評估事件</div><div class="meta">一般檢核（未選 A–E）：' + hist.generalOnlyCount + ' 件' + (hist.sampleExcludedCount > 0 ? '・已排除虛構示例 ' + hist.sampleExcludedCount + ' 件' : '') + '</div></div>' +
+          '<div class="metric-box"><div class="num">買 ' + hist.decisions.buy + ' / 緩 ' + hist.decisions.defer + ' / 棄 ' + hist.decisions.abandon + '</div><div class="lbl">歷次自主決定分布</div><div class="meta">未決定／進行中：' + hist.decisions.undecided + ' 件（合理購買與暫緩放棄皆同等尊重）</div></div>' +
+        '</div>' +
+        '<div class="trend-chart-wrap" role="region" aria-label="歷史 A 至 E 情境出現次數">' +
+          '<div style="font-weight:700;font-size:0.86rem;margin-bottom:0.25rem;">A–E 情境歷史計次（可複選，非固定人格）</div>' +
+          '<div class="small-note" style="margin-bottom:0.45rem;">單次事件可複選多情境，次數合計（' + hist.totalSelections + '）可能高於事件數（' + hist.uniqueRealEventCount + '）。</div>' +
+          bars +
+        '</div>';
+    }
+
+    return activeEventHtml +
+      '<div class="card">' + subNav +
+        '<div class="card-header">' +
+          '<div>' +
+            '<h2 class="card-title">消費情境分析與歷史傾向</h2>' +
+            '<p class="card-subtitle">A 促銷、B 情緒、C 社群、D 升級、E 囤購為單次購物情境，不是固定人格或科學量表；不生成必要性分數。</p>' +
+          '</div>' +
+          '<span class="tag rule">情境計次・非人格測驗</span>' +
+        '</div>' +
+        histBody +
+      '</div>';
   }
 
   /* ===========================================================
@@ -2529,11 +2929,12 @@
   function renderReviewTab() {
     var subTabs = [
       { id: 'report', label: '個人責任報告' },
+      { id: 'analysis', label: '消費分析' },
       { id: 'followups', label: '待回顧追蹤' },
       { id: 'tasks', label: '任務與成就' },
       { id: 'packaging', label: '包裝紀錄' },
-      { id: 'profile', label: '生活需要資料庫' },
-      { id: 'plans', label: '方案與服務' },
+      { id: 'profile', label: '生活資料庫' },
+      { id: 'plans', label: '方案與額度' },
       { id: 'settings', label: '資料與設定' }
     ];
     var activeSub = subTabs.some(function (t) { return t.id === state.reviewSubTab; }) ? state.reviewSubTab : 'report';
@@ -2553,6 +2954,10 @@
         '<div id="reviewPanel_' + activeSub + '" role="tabpanel" aria-labelledby="reviewTab_' + activeSub + '" tabindex="0">' +
           panelInnerHtml +
         '</div>';
+    }
+
+    if (activeSub === 'analysis') {
+      return wrapReviewPanel(renderAnalysisSubTab(''));
     }
 
     if (activeSub === 'tasks') {
@@ -3119,7 +3524,139 @@
     '</div>';
   }
 
+  function renderQuotaCalcLiveHtml(balanceStr, costStr) {
+    var bVal = balanceStr !== undefined && balanceStr !== null && String(balanceStr).trim() !== ''
+      ? String(balanceStr).trim()
+      : String(ensurePointsLedger().balance);
+    var cVal = costStr !== undefined && costStr !== null && String(costStr).trim() !== ''
+      ? String(costStr).trim()
+      : '10';
+    var qRes = Phase2.calculateQuotaEstimate(bVal, cVal);
+    if (!qRes.ok) {
+      return '<div class="small-note" style="color:var(--danger);">⚠ ' + escapeHtml(qRes.errors.join(' ')) + '</div>';
+    }
+    return '<div><span class="tag calc">規劃試算（非實際 AI 服務）</span> <strong>' + qRes.balance + ' 點</strong>以每次 <strong>' + qRes.pointsPerUse + ' 點</strong>試算，約可兌換 <strong>' + qRes.usableTimes + ' 次</strong>（剩餘 ' + qRes.remainderPoints + ' 點；再多 ' + qRes.shortfallForNext + ' 點可多兌 1 次）。</div>' +
+      '<div class="small-note" style="margin-top:0.25rem;">外部 AI 服務目前尚未啟用，本試算不會扣點；本機免費規則分析永久不扣點，亦非「免費額度已用完」。</div>';
+  }
+
+  function renderCircularDirectoryResultsHtml() {
+    var typeFilter = state.ui.serviceTypeFilter || 'ALL';
+    var catFilter = state.ui.serviceCategoryFilter || 'ALL';
+    var query = state.ui.serviceSearchQuery || '';
+    var matches = Phase2.filterCircularDirectory({
+      serviceType: typeFilter,
+      category: catFilter,
+      query: query
+    });
+    var candList = ensureServiceCandidates();
+    var savedIds = {};
+    candList.forEach(function (c) { savedIds[c.serviceId] = true; });
+
+    if (matches.length === 0) {
+      return '<div class="small-note">找不到符合條件的虛構示範項目，請放寬篩選條件或關鍵字。</div>';
+    }
+    return '<div class="service-dir-grid">' + matches.map(function (entry) {
+      var isSaved = Boolean(savedIds[entry.id]);
+      return '<div class="service-card">' +
+        '<div>' +
+          '<div class="flex-between" style="margin-bottom:0.25rem;">' +
+            '<strong>' + escapeHtml(entry.name) + '</strong>' +
+            '<span class="tag">' + escapeHtml(entry.serviceTypeLabel) + '</span>' +
+          '</div>' +
+          '<div style="margin-bottom:0.35rem;"><span class="tag sample">' + escapeHtml(entry.disclosureBadge) + '</span></div>' +
+          '<div class="small-note"><strong>適用品類：</strong>' + escapeHtml(entry.categories.join('、')) + '</div>' +
+          '<div class="small-note" style="margin-top:0.2rem;"><strong>服務範圍：</strong>' + escapeHtml(entry.serviceScope) + '</div>' +
+          '<div class="small-note" style="margin-top:0.2rem;"><strong>假設參考價：</strong>' + escapeHtml(entry.hypotheticalPriceRange) + '（不計入事實或成果）</div>' +
+          '<div class="small-note" style="margin-top:0.2rem;">' + escapeHtml(entry.conditionNote) + '</div>' +
+        '</div>' +
+        '<div style="margin-top:0.55rem;">' +
+          '<button type="button" class="btn btn-sm ' + (isSaved ? 'btn-primary' : '') + '" data-action="toggle-service-candidate" data-svc-id="' + escapeHtml(entry.id) + '" aria-pressed="' + (isSaved ? 'true' : 'false') + '">' +
+            (isSaved ? '✓ 已存候選（點擊移除）' : '+ 加入候選清單') +
+          '</button>' +
+        '</div>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
   function renderPlansSubTab(subNav) {
+    var ledger = ensurePointsLedger();
+    var bundles = Phase2.analyzePointBundles();
+    var curQuotaBal = (state.ui.quotaCalcBalance !== undefined && state.ui.quotaCalcBalance !== null && state.ui.quotaCalcBalance !== '')
+      ? String(state.ui.quotaCalcBalance)
+      : String(ledger.balance);
+    var curQuotaCost = state.ui.quotaCalcCost || '10';
+
+    var bundleCardsHtml = bundles.map(function (b) {
+      var badgeHtml = b.isMoreExpensiveThanBaseline
+        ? '<span class="tag danger">較基準貴 ' + Math.abs(b.diffPctVsBaseline).toFixed(1) + '%・不可稱優惠</span>'
+        : b.canClaimDiscount
+          ? '<span class="tag fact">較基準便宜 ' + Math.abs(b.diffPctVsBaseline).toFixed(1) + '%・優惠規劃</span>'
+          : '<span class="tag self">基準單價</span>';
+      return '<div class="bundle-card ' + (b.isMoreExpensiveThanBaseline ? 'warn-price' : '') + '">' +
+        '<div>' +
+          '<div class="flex-between" style="margin-bottom:0.25rem;">' +
+            '<strong>' + b.points + ' 點／NT$' + b.priceTwd + '</strong>' +
+            '<span class="tag warn">尚未開放購買</span>' +
+          '</div>' +
+          '<div style="margin-bottom:0.35rem;">' + badgeHtml + '</div>' +
+          '<div class="small-note">' + escapeHtml(b.comparisonNote) + '</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-sm" disabled aria-disabled="true" style="margin-top:0.55rem;opacity:0.65;cursor:not-allowed;">尚未開放購買</button>' +
+      '</div>';
+    }).join('');
+
+    var storePolicyLinksHtml = Phase2.STORE_POLICY_SOURCES.map(function (src) {
+      return '<li><strong>' + escapeHtml(src.platform) + '：</strong><a href="' + escapeHtml(src.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(src.title) + '</a></li>';
+    }).join('');
+
+    var storeLimitsHtml = Phase2.STORE_BILLING_LIMITATIONS.map(function (lim) {
+      return '<li>• ' + escapeHtml(lim) + '</li>';
+    }).join('');
+
+    var activeInvForLink = getActiveInventory();
+    var candList = ensureServiceCandidates();
+    var candHtml = candList.length === 0
+      ? '<div class="small-note">尚未收藏候選服務；收藏候選廠商、詢價或選擇服務皆僅為計畫（尚未完成，不計入維修／轉售成果）。</div>'
+      : candList.map(function (c) {
+          var invSelectHtml = activeInvForLink.length > 0
+            ? '<label for="candInvSel_' + escapeHtml(c.serviceId) + '" class="sr-only">選擇要建立計畫備忘的現有持有物品</label>' +
+              '<select id="candInvSel_' + escapeHtml(c.serviceId) + '" style="width:auto;min-width:150px;">' +
+                activeInvForLink.map(function (inv) {
+                  return '<option value="' + escapeHtml(inv.id) + '"' + (c.linkedInventoryId === inv.id ? ' selected' : '') + '>' + escapeHtml(inv.name) + '</option>';
+                }).join('') +
+              '</select>' +
+              '<button type="button" class="btn btn-sm btn-primary" data-action="link-candidate-to-inv" data-svc-id="' + escapeHtml(c.serviceId) + '">帶入物品計畫／詢價（未完成）</button>'
+            : '<span class="small-note">尚無持有中物品可連結（未購入／替代歷史不列入）</span>';
+          return '<div class="box-panel soft" style="margin-bottom:0.55rem;">' +
+            '<div class="flex-between">' +
+              '<div class="flex-row">' +
+                '<strong>' + escapeHtml(c.name) + '</strong>' +
+                '<span class="tag">' + escapeHtml(c.serviceTypeLabel) + '</span>' +
+                '<span class="tag plan">計畫・未完成（不算成果）</span>' +
+                '<span class="tag sample">' + escapeHtml(c.disclosureBadge) + '</span>' +
+              '</div>' +
+              '<button type="button" class="btn-ghost" data-action="remove-service-candidate" data-svc-id="' + escapeHtml(c.serviceId) + '">移除候選</button>' +
+            '</div>' +
+            '<div class="form-field" style="margin-top:0.45rem;">' +
+              '<label for="candNote_' + escapeHtml(c.serviceId) + '">詢價／選擇服務計畫備忘（選填，僅作計畫不算完成）</label>' +
+              '<input type="text" id="candNote_' + escapeHtml(c.serviceId) + '" data-cand-note="' + escapeHtml(c.serviceId) + '" placeholder="例：預計週末致電真實店家比價、確認是否可單換電池" value="' + escapeHtml(c.inquiryNote || c.note || '') + '" />' +
+            '</div>' +
+            '<div class="flex-row" style="margin-top:0.5rem;">' + invSelectHtml + '</div>' +
+          '</div>';
+        }).join('');
+
+    var svcTypeButtonsHtml = Phase2.SERVICE_TYPES.map(function (st) {
+      var active = (state.ui.serviceTypeFilter || 'ALL') === st.id;
+      return '<button type="button" class="select-chip ' + (active ? 'active' : '') +
+        '" data-action="set-svc-type" data-svc-type="' + st.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+        escapeHtml(st.label) + '</button>';
+    }).join('');
+
+    var svcCatOpts = '<option value="ALL">全部品類</option>' +
+      Data.CATEGORIES.map(function (cat) {
+        return '<option value="' + escapeHtml(cat) + '"' + ((state.ui.serviceCategoryFilter || 'ALL') === cat ? ' selected' : '') + '>' + escapeHtml(cat) + '</option>';
+      }).join('');
+
     var plansHtml = (Data.SERVICE_PLANS || []).map(function (pl) {
       return '<div class="box-panel" style="margin-bottom:0;">' +
         '<div class="flex-between" style="margin-bottom:0.4rem;">' +
@@ -3210,7 +3747,7 @@
       var active = (state.pet.accessory || 'none') === ac.id;
       return '<button type="button" class="select-chip ' + (active ? 'active' : '') +
         '" data-action="set-pet-accessory" data-accessory="' + ac.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
-        escapeHtml(ac.name) + '</button>';
+        escapeHtml(ac.name) + '（免費）</button>';
     }).join('');
 
     var circularHtml = Object.keys(Data.ALTERNATIVE_CATALOG).map(function (cat) {
@@ -3224,42 +3761,118 @@
     }).join('');
 
     return '<div class="card">' + subNav +
-      '<h2 class="card-title" style="margin-bottom:0.3rem;">方案與服務</h2>' +
-      '<p class="card-subtitle" style="margin-bottom:1rem;">透明列出免費核心、並列比較、保育夥伴外觀與循環服務原則；本版無收費，未簽約合作皆如實標示。</p>' +
+      '<h2 class="card-title" style="margin-bottom:0.3rem;">方案、額度與循環服務</h2>' +
+      '<p class="card-subtitle" style="margin-bottom:1rem;">明確分清本機免費分析、裝飾可花點數與外部 AI 額度；未串接金流與虛構服務皆如實標示。</p>' +
 
-      '<div class="plan-grid">' + plansHtml + '</div>' +
-
-      '<div class="box-panel">' +
-        '<div class="flex-between" style="margin-bottom:0.45rem;">' +
-          '<h4 style="margin:0;">多商品並列比較（本機免費體驗）</h4>' +
-          '<span class="tag self">不評分・不代選</span>' +
+      '<div class="metric-grid">' +
+        '<div class="metric-box">' +
+          '<div class="num">免費・無上限</div>' +
+          '<div class="lbl">1. 本機免費規則分析</div>' +
+          '<div class="meta">購前核對、消費情境分析、稍後想想與物品管理皆免費，不扣點、不鎖功能。</div>' +
         '</div>' +
-        '<div class="chip-list" role="group" aria-label="選擇要並列比較的商品">' + pickerChips + '</div>' +
-        cmpTableHtml +
+        '<div class="metric-box">' +
+          '<div class="num">' + ledger.balance + ' 點</div>' +
+          '<div class="lbl">2. 裝飾可花點數（獨立帳本）</div>' +
+          '<div class="meta">新事件完成分析 +5、首次決定 +5（買與不買同等）；50 點兌換外觀／背景，無到期日。</div>' +
+        '</div>' +
+        '<div class="metric-box">' +
+          '<div class="num"><span class="tag warn">🔒 尚未啟用</span></div>' +
+          '<div class="lbl">3. 外部 AI 分析額度</div>' +
+          '<div class="meta">尚未串接外部 AI 後端；不顯示假剩餘次數、不扣次，絕非「免費額度已用完」。</div>' +
+        '</div>' +
       '</div>' +
 
-      '<div class="box-panel">' +
-        '<h4 style="margin-bottom:0.6rem;">保育夥伴與免費配件</h4>' +
-        '<div class="plan-grid" style="margin-bottom:0.75rem;">' + speciesCards + '</div>' +
-        '<div class="pref-group-label">自然配件（不影響評估結果）</div>' +
-        '<div class="chip-list" role="group" aria-label="選擇外觀配件">' + accPills + '</div>' +
+      '<div class="box-panel soft" id="quotaCalcSection">' +
+        '<div class="flex-between" style="margin-bottom:0.45rem;">' +
+          '<h4 style="margin:0;">外部 AI 額度規劃試算器（非實際 AI 服務）</h4>' +
+          '<button type="button" class="btn btn-sm" data-action="fill-quota-balance">帶入目前點數（' + ledger.balance + ' 點）</button>' +
+        '</div>' +
+        '<div class="form-grid">' +
+          '<div class="form-field">' +
+            '<label for="quotaCalcBalance">試算點數餘額（整數）</label>' +
+            '<input type="number" min="0" step="1" id="quotaCalcBalance" value="' + escapeHtml(curQuotaBal) + '" />' +
+          '</div>' +
+          '<div class="form-field">' +
+            '<label for="quotaCalcCost">規劃每次耗點（例如 10 點／次）</label>' +
+            '<input type="number" min="1" step="1" id="quotaCalcCost" value="' + escapeHtml(curQuotaCost) + '" />' +
+          '</div>' +
+        '</div>' +
+        '<div class="assist-summary-live" id="quotaCalcResult" aria-live="polite">' + renderQuotaCalcLiveHtml(curQuotaBal, curQuotaCost) + '</div>' +
+      '</div>' +
+
+      '<div class="box-panel" id="commercialBundlesSection">' +
+        '<div class="flex-between" style="margin-bottom:0.45rem;">' +
+          '<h4 style="margin:0;">購點方案規劃與每點單價對照（尚未開放購買）</h4>' +
+          '<span class="tag warn">🔒 未串接商店金流</span>' +
+        '</div>' +
+        '<div class="small-note" style="margin-bottom:0.65rem;">以 100 點／NT$30（每點 NT$0.30）為基準比較；150 點／NT$50 每點較貴 11.1% 不可稱優惠，200 點／NT$50 每點便宜 16.7% 列為優惠規劃。全部僅供試算，不能充值或購買。</div>' +
+        '<div class="bundle-grid">' + bundleCardsHtml + '</div>' +
+        '<details class="disclosure-box" style="margin-top:0.75rem;margin-bottom:0;">' +
+          '<summary>正式商店定價與目前未串接限制（含 Apple／Google 官方政策連結）</summary>' +
+          '<div class="disclosure-content">' +
+            '<ul class="report-list" style="margin-bottom:0.55rem;">' + storeLimitsHtml + '</ul>' +
+            '<div class="pref-group-label">平台內購政策參考來源</div>' +
+            '<ul class="report-list">' + storePolicyLinksHtml + '</ul>' +
+          '</div>' +
+        '</details>' +
+      '</div>' +
+
+      '<div class="box-panel" id="circularDirectorySection">' +
+        '<div class="flex-between" style="margin-bottom:0.45rem;">' +
+          '<h4 style="margin:0;">循環服務目錄（授權虛構示範・維修／借用／二手／轉售／轉贈）</h4>' +
+          '<span class="tag sample">虛構示例・未合作・非真實報價</span>' +
+        '</div>' +
+        '<div class="small-note" style="margin-bottom:0.65rem;">以下廠商皆為全虛構名稱，無真實地址、電話、外部連結、評分或保證；假設價目不計入評估事實或個人成果，但可存候選並帶入現有物品行動紀錄。</div>' +
+        '<div class="chip-list" role="group" aria-label="篩選循環服務類型" style="margin-bottom:0.55rem;">' + svcTypeButtonsHtml + '</div>' +
+        '<div class="form-grid" style="margin-bottom:0.65rem;">' +
+          '<div class="form-field">' +
+            '<label for="svcCategoryFilter">篩選品類</label>' +
+            '<select id="svcCategoryFilter">' + svcCatOpts + '</select>' +
+          '</div>' +
+          '<div class="form-field">' +
+            '<label for="svcSearchInput">關鍵字搜尋</label>' +
+            '<input type="search" id="svcSearchInput" placeholder="搜尋維修、借用、二手、寄賣或品項…" value="' + escapeHtml(state.ui.serviceSearchQuery || '') + '" />' +
+          '</div>' +
+        '</div>' +
+        '<div id="svcDirResults">' + renderCircularDirectoryResultsHtml() + '</div>' +
+        '<div style="margin-top:0.85rem;" id="serviceCandidatesBox">' +
+          '<div class="pref-group-label">我的候選服務計畫清單（' + candList.length + ' 筆・僅作計畫，不算已完成維修／轉售成果）</div>' +
+          candHtml +
+        '</div>' +
       '</div>' +
 
       '<details class="disclosure-box">' +
-        '<summary>循環替代參考目錄（維修／借用／二手／轉贈・尚未簽約）</summary>' +
+        '<summary>原有公開非合作循環選項（真實一般管道參考・尚未簽約）</summary>' +
         '<div class="disclosure-content">' +
-          '<div class="small-note" style="margin-bottom:0.65rem;">皆為公開非合作選項；未來若有合作將明確揭露且不影響評估。</div>' +
+          '<div class="small-note" style="margin-bottom:0.65rem;">以下為真實公開非合作替代途徑（非虛構廠商）；未來若有合作將明確揭露且不影響評估。</div>' +
           circularHtml +
         '</div>' +
       '</details>' +
 
-      '<div class="box-panel warm" style="margin-bottom:0;">' +
-        '<h4>消保與個資透明原則</h4>' +
-        '<ul class="report-list">' +
-          '<li><strong>定價與退費（消保法）：</strong>未來若收費須事前明示含稅總價、額度、失敗退點與申訴管道，不一律禁退。</li>' +
-          '<li><strong>個資五項權利（個資法）：</strong>你完整擁有閱覽、更正、匯出（JSON）、停止利用與刪除權；不填選填欄不影響使用。</li>' +
-        '</ul>' +
-      '</div>' +
+      '<details class="disclosure-box">' +
+        '<summary>多商品並列比較（本機免費・不評分不代選）</summary>' +
+        '<div class="disclosure-content">' +
+          '<div class="chip-list" role="group" aria-label="選擇要並列比較的商品">' + pickerChips + '</div>' +
+          cmpTableHtml +
+        '</div>' +
+      '</details>' +
+
+      '<details class="disclosure-box">' +
+        '<summary>保育夥伴與商業架構總覽（免費核心與消保透明原則）</summary>' +
+        '<div class="disclosure-content">' +
+          '<div class="plan-grid">' + plansHtml + '</div>' +
+          '<div class="plan-grid" style="margin-bottom:0.75rem;">' + speciesCards + '</div>' +
+          '<div class="pref-group-label">原有免費自然配件（永久免費，不影響評估結果）</div>' +
+          '<div class="chip-list" role="group" aria-label="選擇免費外觀配件" style="margin-bottom:0.75rem;">' + accPills + '</div>' +
+          '<div class="box-panel warm" style="margin-bottom:0;">' +
+            '<h4>消保與個資透明原則</h4>' +
+            '<ul class="report-list">' +
+              '<li><strong>定價與退費（消保法）：</strong>正式收費前須明示含稅總價、額度、失敗退點與申訴管道，不一律禁退。</li>' +
+              '<li><strong>個資五項權利（個資法）：</strong>你完整擁有閱覽、更正、匯出（JSON）、停止利用與刪除權；不填選填欄不影響使用。</li>' +
+            '</ul>' +
+          '</div>' +
+        '</div>' +
+      '</details>' +
     '</div>';
   }
 
@@ -3268,7 +3881,7 @@
     var confirmBox = state.ui.confirmClearOpen
       ? '<div class="notice danger" role="alert" style="margin-top:0.75rem;">' +
           '<strong>再次確認清除</strong>' +
-          '<div class="small-note" style="margin:0.25rem 0 0.5rem;">此操作會一次清空本機評估、稍後想想、我的物品、包裝與生活需要紀錄（保留顯示設定；建議先匯出 JSON）。請輸入「<strong>清除</strong>」確認：</div>' +
+          '<div class="small-note" style="margin:0.25rem 0 0.5rem;">此操作會一次清空本機評估、稍後想想、物品資料庫、包裝、點數帳本、候選服務與生活資料庫紀錄（保留顯示設定；建議先匯出 JSON）。請輸入「<strong>清除</strong>」確認：</div>' +
           '<div class="flex-row">' +
             '<label for="clearConfirmInput" class="sr-only">請輸入確認字詞「清除」</label>' +
             '<input type="text" id="clearConfirmInput" placeholder="請輸入：清除" value="' + escapeHtml(state.ui.clearConfirmInput) + '" style="max-width:200px;" />' +
@@ -3488,6 +4101,64 @@
     reader.readAsDataURL(file);
   }
 
+  function handleInventoryPhotoSelected(file, mode) {
+    if (!file) return;
+    if (mode === 'draft') syncInventoryDraftFromDom();
+    var check = Phase2.validateInventoryImageFile({ name: file.name, type: file.type, size: file.size });
+    if (!check.ok) {
+      if (mode === 'draft') persist();
+      showNotice(check.error, 'danger');
+      renderAll();
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var rawDataUrl = ev.target.result;
+      var applyPhoto = function (finalUrl) {
+        if (mode === 'edit') {
+          var eid = state.ui.editingInventoryId;
+          runtimeUiOpen.editingInvPhotoTemp = {
+            id: eid,
+            photoDataUrl: finalUrl,
+            photoFileName: file.name
+          };
+          showNotice('已載入新照片預覽（點「儲存修改」後保存；未做 OCR、不上傳雲端）。', 'info');
+          renderAll();
+        } else {
+          var idraft = ensureInventoryDraft();
+          idraft.photoDataUrl = finalUrl;
+          idraft.photoFileName = file.name;
+          var saveRes = persist();
+          showSuccessIfSaved(saveRes, '已載入物品照片預覽（未做 OCR、不上傳雲端；儲存物品後併入匯出）。');
+          renderAll();
+        }
+      };
+      var img = new Image();
+      img.onload = function () {
+        var maxDim = 480;
+        var w = img.width || 320;
+        var h = img.height || 240;
+        if (w > maxDim || h > maxDim) {
+          var scale = maxDim / Math.max(w, h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        try {
+          var c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          applyPhoto(c.toDataURL('image/jpeg', 0.82));
+        } catch (err) {
+          applyPhoto(rawDataUrl);
+        }
+      };
+      img.onerror = function () { applyPhoto(rawDataUrl); };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  }
+
   function bindDynamicControls() {
     var uploadBox = document.getElementById('productUploadBox');
     if (uploadBox) {
@@ -3695,6 +4366,91 @@
 
     var clearInput = document.getElementById('clearConfirmInput');
     if (clearInput) clearInput.addEventListener('input', function () { state.ui.clearConfirmInput = clearInput.value; });
+
+    document.querySelectorAll('[data-inv-draft]').forEach(function (el) {
+      var field = el.getAttribute('data-inv-draft');
+      var evtName = (el.tagName === 'SELECT' || el.type === 'date') ? 'change' : 'input';
+      var syncInv = function () {
+        var idraft = ensureInventoryDraft();
+        idraft[field] = el.value;
+        var res = persist();
+        if (!res.ok) renderAll();
+      };
+      el.addEventListener(evtName, syncInv);
+      if (evtName === 'input') el.addEventListener('change', syncInv);
+    });
+
+    var invPhotoEl = document.getElementById('invPhotoFile');
+    if (invPhotoEl) {
+      invPhotoEl.addEventListener('change', function (e) {
+        if (e.target.files && e.target.files[0]) handleInventoryPhotoSelected(e.target.files[0], 'draft');
+      });
+    }
+    var invCamEl = document.getElementById('invCameraFile');
+    if (invCamEl) {
+      invCamEl.addEventListener('change', function (e) {
+        if (e.target.files && e.target.files[0]) handleInventoryPhotoSelected(e.target.files[0], 'draft');
+      });
+    }
+    var editInvPhotoEl = document.getElementById('editInvPhotoFile');
+    if (editInvPhotoEl) {
+      editInvPhotoEl.addEventListener('change', function (e) {
+        if (e.target.files && e.target.files[0]) handleInventoryPhotoSelected(e.target.files[0], 'edit');
+      });
+    }
+    var editInvCamEl = document.getElementById('editInvCameraFile');
+    if (editInvCamEl) {
+      editInvCamEl.addEventListener('change', function (e) {
+        if (e.target.files && e.target.files[0]) handleInventoryPhotoSelected(e.target.files[0], 'edit');
+      });
+    }
+
+    var qBalEl = document.getElementById('quotaCalcBalance');
+    var qCostEl = document.getElementById('quotaCalcCost');
+    var updateQuotaLive = function () {
+      var bStr = qBalEl ? qBalEl.value : String(ensurePointsLedger().balance);
+      var cStr = qCostEl ? qCostEl.value : '10';
+      state.ui.quotaCalcBalance = bStr;
+      state.ui.quotaCalcCost = cStr;
+      var box = document.getElementById('quotaCalcResult');
+      if (box) box.innerHTML = renderQuotaCalcLiveHtml(bStr, cStr);
+      persist();
+    };
+    if (qBalEl) qBalEl.addEventListener('input', updateQuotaLive);
+    if (qCostEl) qCostEl.addEventListener('input', updateQuotaLive);
+
+    var svcCatEl = document.getElementById('svcCategoryFilter');
+    if (svcCatEl) {
+      svcCatEl.addEventListener('change', function () {
+        state.ui.serviceCategoryFilter = svcCatEl.value;
+        var resBox = document.getElementById('svcDirResults');
+        if (resBox) resBox.innerHTML = renderCircularDirectoryResultsHtml();
+        persist();
+      });
+    }
+    var svcSearchEl = document.getElementById('svcSearchInput');
+    if (svcSearchEl) {
+      svcSearchEl.addEventListener('input', function () {
+        state.ui.serviceSearchQuery = svcSearchEl.value;
+        var resBox = document.getElementById('svcDirResults');
+        if (resBox) resBox.innerHTML = renderCircularDirectoryResultsHtml();
+        persist();
+      });
+    }
+
+    document.querySelectorAll('[data-cand-note]').forEach(function (el) {
+      el.addEventListener('input', function () {
+        var cid = el.getAttribute('data-cand-note');
+        var cand = ensureServiceCandidates().find(function (c) { return c.serviceId === cid; });
+        if (cand) {
+          cand.inquiryNote = el.value;
+          cand.note = el.value;
+          cand.planStatus = 'planned';
+          cand.countsAsCompletedOutcome = false;
+          persist();
+        }
+      });
+    });
   }
 
   function syncLaterStatusToEvent(item) {
@@ -3961,10 +4717,17 @@
       followUp: followUpObj
     });
 
+    var prevLedgerB = deepClone(ensurePointsLedger());
+    var awardB = Phase2.awardPointsForEvent(ensurePointsLedger(), findEvent(d.eventId), 'decide', nowIso);
+    if (awardB.awarded) state.pointsLedger = awardB.ledger;
+
     addLog('系統操作', '從情緒性購物模組一鍵暫存「' + prodTitle + '」至稍後想想（計畫尚未驗證執行，不計入成果）', d.eventId);
     state.activeTab = 'later';
     var qdRes = persist();
-    showSuccessIfSaved(qdRes, '已暫存至「稍後想想」（舒緩計畫尚未執行，不算成果；隨時可沿用重評）。');
+    if (!qdRes.ok) {
+      state.pointsLedger = prevLedgerB;
+    }
+    showSuccessIfSaved(qdRes, '已暫存至「稍後想想」（舒緩計畫尚未執行，不算成果；隨時可沿用重評）' + (awardB.awarded ? '，獲得 +5 可花點數。' : '。'));
     renderAll({ focusSelector: '#workspaceMain' });
   }
 
@@ -4011,9 +4774,20 @@
       hasFeasibleAlternative: Boolean(asm.hasFeasibleAlternative)
     });
 
+    var prevLedgerAssess = deepClone(ensurePointsLedger());
+    var awardAssess = Phase2.awardPointsForEvent(ensurePointsLedger(), findEvent(d.eventId), 'assess');
+    if (awardAssess.awarded) {
+      state.pointsLedger = awardAssess.ledger;
+    }
+
     addLog('系統操作', '完成單一整合評估：' + asm.productName + '（情境：' + (d.selectedModules.join('+') || '一般檢核') + '）', d.eventId);
     playGentleToneIfAllowed();
-    persist();
+    var genSave = persist();
+    if (!genSave.ok) {
+      state.pointsLedger = prevLedgerAssess;
+    } else if (awardAssess.awarded) {
+      showNotice('已完成分析，獲得 +5 可花點數（目前餘額 ' + state.pointsLedger.balance + ' 點）。', 'info');
+    }
     renderAll({ focusSelector: '#workspaceMain' });
   }
 
@@ -4172,8 +4946,19 @@
       followUp: followUpObj || (ev ? ev.followUp : null)
     });
 
+    var prevLedgerDec = deepClone(ensurePointsLedger());
+    var awardDec = Phase2.awardPointsForEvent(ensurePointsLedger(), findEvent(d.eventId), 'decide', nowIso);
+    if (awardDec.awarded) {
+      state.pointsLedger = awardDec.ledger;
+    }
+
     playGentleToneIfAllowed();
-    persist();
+    var decSave = persist();
+    if (!decSave.ok) {
+      state.pointsLedger = prevLedgerDec;
+    } else if (awardDec.awarded) {
+      showNotice('已記錄你的自主決定，獲得 +5 可花點數（目前餘額 ' + state.pointsLedger.balance + ' 點）。', 'info');
+    }
     renderAll();
   }
 
@@ -4198,6 +4983,10 @@
       if (state.ui.showDisplayPanel) {
         state.ui.showDisplayPanel = false;
         renderAll({ focusSelector: '#displayPrefsBtn' });
+      } else if (runtimeUiOpen.petExpanded) {
+        runtimeUiOpen.petExpanded = false;
+        renderPetSidebar();
+        restoreFocusDescriptor(null, '#petDockToggle');
       } else if (state.ui.confirmClearOpen) {
         state.ui.confirmClearOpen = false;
         state.ui.clearConfirmInput = '';
@@ -4208,7 +4997,7 @@
 
     var tabEl = e.target && e.target.closest ? e.target.closest('[role="tab"][data-action="set-review-subtab"]') : null;
     if (tabEl) {
-      var tabOrder = ['report', 'followups', 'tasks', 'packaging', 'profile', 'plans', 'settings'];
+      var tabOrder = ['report', 'analysis', 'followups', 'tasks', 'packaging', 'profile', 'plans', 'settings'];
       var curSub = tabEl.getAttribute('data-sub');
       var curIdx = tabOrder.indexOf(curSub);
       var nextIdx = curIdx;
@@ -4287,11 +5076,16 @@
       showSuccessIfSaved(retryRes, '已成功保存目前變更至本機儲存空間。');
       renderAll();
     } else if (action === 'remove-image-and-retry-save') {
-      state.draft.formInput.imageDataUrl = '';
-      state.draft.formInput.imageFileName = '';
-      if (state.draft.product) {
-        state.draft.product.imageDataUrl = '';
-        state.draft.product.imageAttached = false;
+      if (state.draft.formInput.imageDataUrl) {
+        state.draft.formInput.imageDataUrl = '';
+        state.draft.formInput.imageFileName = '';
+        if (state.draft.product) {
+          state.draft.product.imageDataUrl = '';
+          state.draft.product.imageAttached = false;
+        }
+      } else if (state.inventoryDraft && state.inventoryDraft.photoDataUrl) {
+        state.inventoryDraft.photoDataUrl = '';
+        state.inventoryDraft.photoFileName = '';
       }
       var afterImgRes = persist();
       showSuccessIfSaved(afterImgRes, '已依你的操作移除草稿圖片並成功保存紀錄。');
@@ -4301,6 +5095,10 @@
       renderAll();
     } else if (action === 'goto-tab') {
       state.activeTab = btn.getAttribute('data-tab');
+      var openSub = btn.getAttribute('data-open-sub');
+      if (openSub && state.activeTab === 'review') {
+        state.reviewSubTab = openSub;
+      }
       showNotice('');
       persist();
       renderAll({ focusSelector: '#workspaceMain' });
@@ -4509,7 +5307,7 @@
     } else if (action === 'prefill-existing-inv') {
       var matches = getMatchingInventory(state.draft.product);
       var joined = matches.map(function (m) {
-        return m.name + '（用途：' + (m.purpose || '未填') + '，餘量：' + (m.quantity || '1件') + '）';
+        return m.name + (m.spec ? ' ' + m.spec : '') + '（用途：' + (m.purpose || '未填') + '，餘量：' + (m.quantity || '1件') + '）';
       }).join('；');
       state.draft.answers.existingSimilar = { status: 'answered', value: joined };
       state.draft.assessment = null;
@@ -4767,42 +5565,63 @@
         showSuccessIfSaved(ltiRes, '已加入「我的物品」，可於 30 天後自願填寫購後使用回顧。');
         renderAll({ focusSelector: '#workspaceMain' });
       }
+    } else if (action === 'remove-inv-draft-photo') {
+      syncInventoryDraftFromDom();
+      var idrRm = ensureInventoryDraft();
+      idrRm.photoDataUrl = '';
+      idrRm.photoFileName = '';
+      persist();
+      renderAll();
+    } else if (action === 'reset-inv-draft') {
+      state.inventoryDraft = Store.createEmptyInventoryDraft();
+      persist();
+      renderAll({ focusSelector: '#invNewName' });
+    } else if (action === 'remove-edit-inv-photo') {
+      runtimeUiOpen.editingInvPhotoTemp = {
+        id: state.ui.editingInventoryId,
+        photoDataUrl: '',
+        photoFileName: ''
+      };
+      renderAll();
     } else if (action === 'create-inv') {
-      var iName = document.getElementById('invNewName');
-      var iCat = document.getElementById('invNewCat');
-      var iPurp = document.getElementById('invNewPurpose');
-      var iQty = document.getElementById('invNewQty');
-      var iCond = document.getElementById('invNewCond');
-      var iDate = document.getElementById('invNewDate');
-      var iPlan = document.getElementById('invNewPlan');
-      var iDays = document.getElementById('invNewFollowDays');
-
-      var invName = iName ? iName.value.trim() : '';
-      var invPurpose = iPurp ? iPurp.value.trim() : '';
+      var idraftNow = syncInventoryDraftFromDom();
+      var invName = String(idraftNow.name || '').trim();
+      var invPurpose = String(idraftNow.purpose || '').trim();
       if (!invName) {
-        showNotice('請填寫物品名稱。', 'warn');
+        persist();
+        showNotice('請填寫物品名稱（其他已填寫內容與照片草稿已保留）。', 'warn');
         renderAll({ focusSelector: '#invNewName' });
         return;
       }
-      var fDays = iDays ? parseInt(iDays.value, 10) : 0;
-      var dueD = fDays > 0 ? Store.addDaysStr(fDays) : '';
-      var linkedEv = fDays > 0 ? ('EVT-INV-' + Date.now()) : null;
-      var catV = iCat ? iCat.value : '生活日用';
+      var validHoldings = { active: true, not_acquired: true, replaced_by_alternative: true, transferred: true };
+      var holdingVal = validHoldings[idraftNow.holdingStatus] ? idraftNow.holdingStatus : 'active';
+      var fDays = parseInt(idraftNow.followUpDays, 10) || 0;
+      var dueD = (holdingVal === 'active' && fDays > 0) ? Store.addDaysStr(fDays) : '';
+      var linkedEv = (holdingVal === 'active' && fDays > 0) ? ('EVT-INV-' + Date.now()) : null;
+      var catV = idraftNow.category || '生活日用';
+
+      var prevInvArr = state.inventory.slice();
+      var prevEventsArr = state.events.slice();
+      var prevLogsArr = state.logs.slice();
+      var prevInvDraftObj = deepClone(idraftNow);
 
       state.inventory.unshift({
         id: 'INV-' + Date.now(),
         linkedEventId: linkedEv,
-        holdingStatus: 'active',
+        holdingStatus: holdingVal,
         isSample: false,
         name: invName,
         category: catV,
+        spec: String(idraftNow.spec || '').trim(),
         purpose: invPurpose || '日常使用',
-        quantity: (iQty && iQty.value.trim()) || '1 件',
-        condition: (iCond && iCond.value.trim()) || '良好',
-        acquiredDate: (iDate && iDate.value) || Store.todayStr(),
-        plan: (iPlan && iPlan.value.trim()) || '延續使用並定期檢視物況',
+        quantity: String(idraftNow.quantity || '').trim() || '1 件',
+        condition: String(idraftNow.condition || '').trim() || '良好',
+        acquiredDate: idraftNow.acquiredDate || Store.todayStr(),
+        plan: String(idraftNow.plan || '').trim() || '延續使用並定期檢視物況',
+        photoDataUrl: idraftNow.photoDataUrl || '',
+        photoFileName: idraftNow.photoFileName || '',
         evidenceTag: '本人自述',
-        followUpConfig: fDays > 0 ? { enabled: true, reviewWindowDays: fDays, dueDate: dueD } : null,
+        followUpConfig: (holdingVal === 'active' && fDays > 0) ? { enabled: true, reviewWindowDays: fDays, dueDate: dueD } : null,
         usageReview: null,
         actionLogs: []
       });
@@ -4813,7 +5632,7 @@
           type: 'post_purchase_only',
           isSample: false,
           category: catV,
-          productSnapshot: { brand: '', model: invName, category: catV },
+          productSnapshot: { brand: '', model: invName, spec: String(idraftNow.spec || '').trim(), category: catV },
           status: 'completed',
           decision: 'buy',
           hasFeasibleAlternative: false,
@@ -4829,22 +5648,42 @@
       }
 
       state.pet.recordPoints += 5;
-      addLog('本人自述', '新增物品至我的物品：' + invName + '（用途：' + (invPurpose || '日常使用') + '）', linkedEv || 'LOCAL');
+      addLog('本人自述', '新增物品至物品資料庫：' + invName + '（用途：' + (invPurpose || '日常使用') + '）', linkedEv || 'LOCAL');
+      state.inventoryDraft = Store.createEmptyInventoryDraft();
       var ciRes = persist();
-      showSuccessIfSaved(ciRes, '已新增「' + invName + '」至我的物品。');
+      if (!ciRes.ok) {
+        state.inventory = prevInvArr;
+        state.events = prevEventsArr;
+        state.logs = prevLogsArr;
+        state.inventoryDraft = prevInvDraftObj;
+        showNotice('本機儲存空間不足或寫入失敗，物品尚未新增；草稿與照片已保留，請先匯出 JSON 備份或移除草稿圖片後重試。', 'danger');
+        renderAll();
+        return;
+      }
+      showNotice('已新增「' + invName + '」至物品資料庫（我的物品）。', 'info');
       renderAll();
     } else if (action === 'edit-inv') {
-      state.ui.editingInventoryId = btn.getAttribute('data-id');
+      var targetEditId = btn.getAttribute('data-id');
+      var targetEditObj = state.inventory.find(function (x) { return x.id === targetEditId; });
+      state.ui.editingInventoryId = targetEditId;
+      runtimeUiOpen.editingInvPhotoTemp = targetEditObj ? {
+        id: targetEditObj.id,
+        photoDataUrl: targetEditObj.photoDataUrl || '',
+        photoFileName: targetEditObj.photoFileName || ''
+      } : null;
       renderAll({ focusSelector: '#editInvName' });
     } else if (action === 'cancel-inv-edit') {
       state.ui.editingInventoryId = null;
+      runtimeUiOpen.editingInvPhotoTemp = null;
       renderAll();
     } else if (action === 'save-inv-edit') {
       var eiid = btn.getAttribute('data-id');
       var invObj = state.inventory.find(function (x) { return x.id === eiid; });
       if (invObj) {
+        var prevInvSnap = deepClone(invObj);
         var en = document.getElementById('editInvName');
         var ec = document.getElementById('editInvCat');
+        var es = document.getElementById('editInvSpec');
         var ep = document.getElementById('editInvPurpose');
         var eq = document.getElementById('editInvQty');
         var ecd = document.getElementById('editInvCond');
@@ -4853,69 +5692,135 @@
         var epl = document.getElementById('editInvPlan');
         if (en && en.value.trim()) invObj.name = en.value.trim();
         if (ec) invObj.category = ec.value;
+        if (es) invObj.spec = es.value.trim();
         if (ep) invObj.purpose = ep.value.trim();
         if (eq) invObj.quantity = eq.value.trim();
         if (ecd) invObj.condition = ecd.value.trim();
         if (eh) invObj.holdingStatus = eh.value;
         if (epl) invObj.plan = epl.value.trim();
+        if (runtimeUiOpen.editingInvPhotoTemp && runtimeUiOpen.editingInvPhotoTemp.id === invObj.id) {
+          invObj.photoDataUrl = runtimeUiOpen.editingInvPhotoTemp.photoDataUrl || '';
+          invObj.photoFileName = runtimeUiOpen.editingInvPhotoTemp.photoFileName || '';
+        }
         if (edue && edue.value) {
           invObj.followUpConfig = invObj.followUpConfig || { enabled: true, reviewWindowDays: 30 };
           invObj.followUpConfig.dueDate = edue.value;
           var lev = findEvent(invObj.linkedEventId);
           if (lev && lev.followUp) lev.followUp.dueDate = edue.value;
         }
-        addLog('本人自述', '更新我的物品：' + invObj.name, invObj.linkedEventId || 'LOCAL');
+        addLog('本人自述', '更新物品資料庫：' + invObj.name, invObj.linkedEventId || 'LOCAL');
+        var sieRes = persist();
+        if (!sieRes.ok) {
+          Object.assign(invObj, prevInvSnap);
+          showNotice('本機儲存失敗，物品修改未生效，已恢復原內容。', 'danger');
+          renderAll();
+          return;
+        }
       }
       state.ui.editingInventoryId = null;
-      var sieRes = persist();
-      showSuccessIfSaved(sieRes, '已儲存物品修改。');
+      runtimeUiOpen.editingInvPhotoTemp = null;
+      showNotice('已儲存物品修改。', 'info');
       renderAll();
     } else if (action === 'delete-inv') {
       var diid = btn.getAttribute('data-id');
       state.inventory = state.inventory.filter(function (x) { return x.id !== diid; });
-      addLog('系統操作', '自我的物品刪除一筆紀錄');
+      addLog('系統操作', '自物品資料庫刪除一筆紀錄');
       persist();
       renderAll();
     } else if (action === 'open-inv-action') {
       var aid = btn.getAttribute('data-id');
       state.ui.addingActionInventoryId = state.ui.addingActionInventoryId === aid ? null : aid;
       state.ui.reviewingInventoryId = null;
+      if (!state.ui.addingActionInventoryId) runtimeUiOpen.actionPrefill = null;
       renderAll({ focusSelector: state.ui.addingActionInventoryId ? '#actLogType' : null });
     } else if (action === 'cancel-inv-action') {
       state.ui.addingActionInventoryId = null;
+      runtimeUiOpen.actionPrefill = null;
       renderAll();
     } else if (action === 'save-inv-action') {
       var said = btn.getAttribute('data-id');
       var targetInv = state.inventory.find(function (x) { return x.id === said; });
+      var execEl = document.getElementById('actLogExecStatus');
       var tEl = document.getElementById('actLogType');
       var dEl2 = document.getElementById('actLogDate');
       var nEl2 = document.getElementById('actLogNote');
       var cEl2 = document.getElementById('actLogCost');
       var noteTxt = nEl2 ? nEl2.value.trim() : '';
       if (!targetInv || !noteTxt) {
-        showNotice('請輸入本次使用／維修／借用／轉贈的簡短說明。', 'warn');
+        showNotice('請輸入簡短說明。', 'warn');
         renderAll({ focusSelector: '#actLogNote' });
         return;
       }
+      var execStatus = (execEl && execEl.value === 'planned') ? 'planned' : 'completed';
+      var isPlanOnly = execStatus === 'planned';
       var actType = tEl ? tEl.value : 'use';
+      var linkedSvcId = (runtimeUiOpen.actionPrefill && runtimeUiOpen.actionPrefill.invId === said && runtimeUiOpen.actionPrefill.linkedServiceId)
+        ? runtimeUiOpen.actionPrefill.linkedServiceId
+        : '';
+      var prevLogsCopy = (targetInv.actionLogs || []).slice();
+      var prevHolding = targetInv.holdingStatus;
+      var prevThought = state.pet.thoughtCount;
+      var prevRecPts = state.pet.recordPoints;
+
       targetInv.actionLogs = targetInv.actionLogs || [];
-      targetInv.actionLogs.unshift({
-        id: 'ACT-' + Date.now(),
-        type: actType,
-        date: (dEl2 && dEl2.value) || Store.todayStr(),
-        note: noteTxt,
-        cost: cEl2 ? cEl2.value.trim() : ''
-      });
-      if (actType === 'donate') {
-        targetInv.holdingStatus = 'transferred';
+      targetInv.actionLogs.unshift(isPlanOnly
+        ? Phase2.buildPlannedServiceActionLog({
+            type: actType,
+            date: (dEl2 && dEl2.value) || Store.todayStr(),
+            note: noteTxt,
+            cost: cEl2 ? cEl2.value.trim() : '',
+            linkedServiceId: linkedSvcId
+          })
+        : {
+            id: 'ACT-' + Date.now(),
+            type: actType,
+            date: (dEl2 && dEl2.value) || Store.todayStr(),
+            note: noteTxt,
+            cost: cEl2 ? cEl2.value.trim() : '',
+            executionStatus: 'completed',
+            isPlanOnly: false,
+            countsAsOutcome: true,
+            linkedServiceId: ''
+          });
+
+      // 僅在本人確認「實際已完成」時才變更持有狀態或累積紀錄里程；計畫／詢價絕不計入已完成維修／轉售成果！
+      if (!isPlanOnly) {
+        if (actType === 'donate') {
+          targetInv.holdingStatus = 'transferred';
+        }
+        state.pet.thoughtCount += 1;
+        state.pet.recordPoints += 10;
+        addLog('本人自述', '記錄物品延續行動「' + targetInv.name + '」：' + noteTxt, targetInv.linkedEventId || 'LOCAL');
+      } else {
+        addLog('本人自述', '記錄物品計畫／詢價（尚未完成，不算成果）「' + targetInv.name + '」：' + noteTxt, targetInv.linkedEventId || 'LOCAL');
       }
-      state.pet.thoughtCount += 1;
-      state.pet.recordPoints += 10;
-      addLog('本人自述', '記錄物品延續行動「' + targetInv.name + '」：' + noteTxt, targetInv.linkedEventId || 'LOCAL');
+
       state.ui.addingActionInventoryId = null;
+      runtimeUiOpen.actionPrefill = null;
       var siaRes = persist();
-      showSuccessIfSaved(siaRes, '已記錄物品延續使用行動。');
+      if (!siaRes.ok) {
+        targetInv.actionLogs = prevLogsCopy;
+        targetInv.holdingStatus = prevHolding;
+        state.pet.thoughtCount = prevThought;
+        state.pet.recordPoints = prevRecPts;
+        showNotice('本機儲存失敗，紀錄未寫入。', 'danger');
+        renderAll();
+        return;
+      }
+      showNotice(isPlanOnly
+        ? '已儲存服務計畫／詢價備忘（標記為計畫・未完成，不計入維修／轉售成果，亦不改變持有狀態）。'
+        : '已記錄物品實際延續行動。', 'info');
       renderAll();
+    } else if (action === 'delete-inv-action') {
+      var delInvId = btn.getAttribute('data-inv-id');
+      var delLogId = btn.getAttribute('data-log-id');
+      var delInvObj = state.inventory.find(function (x) { return x.id === delInvId; });
+      if (delInvObj && Array.isArray(delInvObj.actionLogs)) {
+        delInvObj.actionLogs = delInvObj.actionLogs.filter(function (lg) { return lg && lg.id !== delLogId; });
+        persist();
+        showNotice('已移除此筆計畫備忘。', 'info');
+        renderAll();
+      }
     } else if (action === 'open-inv-review') {
       var rvid = btn.getAttribute('data-id');
       state.ui.reviewingInventoryId = state.ui.reviewingInventoryId === rvid ? null : rvid;
@@ -5242,15 +6147,68 @@
         }
         renderAll();
       }
+    } else if (action === 'toggle-pet-expanded') {
+      runtimeUiOpen.petExpanded = !runtimeUiOpen.petExpanded;
+      renderPetSidebar();
+      restoreFocusDescriptor(null, runtimeUiOpen.petExpanded ? '#petStudioCloseBtn' : '#petDockToggle');
+    } else if (action === 'close-pet-expanded') {
+      runtimeUiOpen.petExpanded = false;
+      renderPetSidebar();
+      restoreFocusDescriptor(null, '#petDockToggle');
     } else if (action === 'set-pet-species') {
       state.pet.species = btn.getAttribute('data-species');
       announceStatus('已切換保育類動物夥伴：' + getWildlifeInfo(state.pet.species).name);
       persist();
       renderAll();
     } else if (action === 'set-pet-accessory') {
-      state.pet.accessory = btn.getAttribute('data-accessory');
-      announceStatus('已更新夥伴外觀配件');
+      var targetAcc = btn.getAttribute('data-accessory');
+      if (!Phase2.isCosmeticUnlocked('accessory', targetAcc, ensurePointsLedger())) {
+        showNotice('此配件尚未解鎖，請先使用 50 點兌換。', 'warn');
+        renderAll();
+        return;
+      }
+      state.pet.accessory = targetAcc;
+      announceStatus('已套用夥伴外觀配件');
       persist();
+      renderAll();
+    } else if (action === 'set-pet-background') {
+      var targetBg = btn.getAttribute('data-background');
+      if (!Phase2.isCosmeticUnlocked('background', targetBg, ensurePointsLedger())) {
+        showNotice('此背景尚未解鎖，請先使用 50 點兌換。', 'warn');
+        renderAll();
+        return;
+      }
+      state.pet.background = targetBg;
+      announceStatus('已套用夥伴背景：' + Phase2.getBackgroundInfo(targetBg).name);
+      persist();
+      renderAll();
+    } else if (action === 'redeem-pet-item') {
+      var redId = btn.getAttribute('data-redeem-id');
+      var prevRedLedger = deepClone(ensurePointsLedger());
+      var prevRedAcc = state.pet.accessory;
+      var prevRedBg = state.pet.background;
+      var prevRedLogs = (state.logs || []).slice();
+      var redRes = Phase2.redeemCatalogItem(ensurePointsLedger(), redId);
+      if (!redRes.ok) {
+        showNotice(redRes.message, 'warn');
+        renderAll();
+        return;
+      }
+      state.pointsLedger = redRes.ledger;
+      if (redRes.item.kind === 'background') state.pet.background = redRes.item.id;
+      else state.pet.accessory = redRes.item.id;
+      addLog('系統操作', '使用 ' + redRes.item.cost + ' 點兌換並套用「' + redRes.item.name + '」');
+      var redSave = persist();
+      if (!redSave.ok) {
+        state.pointsLedger = prevRedLedger;
+        state.pet.accessory = prevRedAcc;
+        state.pet.background = prevRedBg;
+        state.logs = prevRedLogs;
+        showNotice('本機儲存失敗，點數未扣除、兌換未生效，請先匯出 JSON 備份。', 'danger');
+        renderAll();
+        return;
+      }
+      showNotice(redRes.message, 'info');
       renderAll();
     } else if (action === 'next-eco-tip') {
       var picked = Engine.pickRandomEcoTip(Data.ECO_TIPS, state.ui.ecoTipIndex);
@@ -5298,8 +6256,99 @@
       addLog('系統操作', state.pet.enabled ? '開啟 EcoPet 桌寵回饋' : '關閉 EcoPet 桌寵（安靜無桌寵模式）');
       persist();
       renderAll();
+    } else if (action === 'fill-quota-balance') {
+      var balNow = String(ensurePointsLedger().balance);
+      state.ui.quotaCalcBalance = balNow;
+      var balInp = document.getElementById('quotaCalcBalance');
+      if (balInp) balInp.value = balNow;
+      var resEl = document.getElementById('quotaCalcResult');
+      if (resEl) resEl.innerHTML = renderQuotaCalcLiveHtml(balNow, state.ui.quotaCalcCost || '10');
+      persist();
+      announceStatus('已帶入目前可花點數餘額 ' + balNow + ' 點進行規劃試算');
+    } else if (action === 'set-svc-type') {
+      state.ui.serviceTypeFilter = btn.getAttribute('data-svc-type') || 'ALL';
+      persist();
+      renderAll();
+    } else if (action === 'toggle-service-candidate') {
+      var svcId = btn.getAttribute('data-svc-id');
+      var entry = Phase2.findDirectoryEntry(svcId);
+      if (!entry) return;
+      var listC = ensureServiceCandidates();
+      var existIdx = -1;
+      for (var ci = 0; ci < listC.length; ci++) {
+        if (listC[ci].serviceId === svcId) { existIdx = ci; break; }
+      }
+      var prevCands = deepClone(listC);
+      if (existIdx !== -1) {
+        listC.splice(existIdx, 1);
+      } else {
+        listC.unshift({
+          serviceId: entry.id,
+          name: entry.name,
+          serviceType: entry.serviceType,
+          serviceTypeLabel: entry.serviceTypeLabel,
+          disclosureBadge: entry.disclosureBadge,
+          linkedInventoryId: '',
+          note: '',
+          inquiryNote: '',
+          savedAt: new Date().toISOString(),
+          planStatus: 'planned',
+          isFictionalVendor: true,
+          isPartner: false,
+          countsAsFact: false,
+          countsAsCompletedOutcome: false
+        });
+      }
+      var candSave = persist();
+      if (!candSave.ok) {
+        state.serviceCandidates = prevCands;
+        showNotice('本機儲存失敗，候選服務異動未生效。', 'danger');
+      } else {
+        showNotice(existIdx !== -1 ? '已從候選清單移除「' + entry.name + '」。' : '已加入候選計畫清單：「' + entry.name + '」（僅為計畫，不算已完成維修／轉售成果）。', 'info');
+      }
+      renderAll();
+    } else if (action === 'remove-service-candidate') {
+      var rmSvcId = btn.getAttribute('data-svc-id');
+      var prevRmCands = deepClone(ensureServiceCandidates());
+      state.serviceCandidates = ensureServiceCandidates().filter(function (c) { return c.serviceId !== rmSvcId; });
+      var rmSave = persist();
+      if (!rmSave.ok) {
+        state.serviceCandidates = prevRmCands;
+        showNotice('本機儲存失敗，移除未生效。', 'danger');
+      } else {
+        showNotice('已移除候選服務項目。', 'info');
+      }
+      renderAll();
+    } else if (action === 'link-candidate-to-inv') {
+      var linkSvcId = btn.getAttribute('data-svc-id');
+      var candObj = ensureServiceCandidates().find(function (c) { return c.serviceId === linkSvcId; });
+      var selEl = document.getElementById('candInvSel_' + linkSvcId);
+      var targetInvId = selEl ? selEl.value : '';
+      var activeTarget = getActiveInventory().find(function (it) { return it.id === targetInvId; });
+      if (!candObj || !activeTarget) {
+        showNotice('請先選擇一項目前持有中的物品。', 'warn');
+        renderAll();
+        return;
+      }
+      candObj.linkedInventoryId = activeTarget.id;
+      var mappedActType = Phase2.SERVICE_TYPE_TO_INV_ACTION[candObj.serviceType] || 'use';
+      var extraInq = candObj.inquiryNote ? '｜備忘：' + candObj.inquiryNote : '';
+      runtimeUiOpen.actionPrefill = {
+        invId: activeTarget.id,
+        type: mappedActType,
+        executionStatus: 'planned',
+        linkedServiceId: candObj.serviceId,
+        note: '計畫／詢價（虛構示範・未合作，尚未完成）：' + candObj.name + extraInq
+      };
+      state.ui.addingActionInventoryId = activeTarget.id;
+      state.ui.reviewingInventoryId = null;
+      state.activeTab = 'inventory';
+      persist();
+      showNotice('已帶入「' + activeTarget.name + '」的服務計畫／詢價草稿（預設為計畫・未完成，不會計入維修／轉售成果）。', 'info');
+      renderAll({ focusSelector: '#actLogNote' });
     } else if (action === 'export-json') {
       syncPackagingDraftFromDom();
+      syncInventoryDraftFromDom();
       var payload = Store.buildExportPayload(state);
       var jsonStr = JSON.stringify(payload, null, 2);
       try {
@@ -5312,7 +6361,7 @@
         a.click();
         document.body.removeChild(a);
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-        showNotice('已匯出 JSON 備份（' + payload.realAssessmentEvents.length + ' 筆事件、' + payload.inventory.length + ' 項物品、' + payload.packagingRecords.length + ' 筆包裝紀錄，含草稿）。', 'info');
+        showNotice('已匯出 JSON 備份（' + payload.realAssessmentEvents.length + ' 筆事件、' + payload.inventory.length + ' 項物品、點數餘額 ' + (payload.pointsLedger ? payload.pointsLedger.balance : 0) + ' 點、' + payload.serviceCandidates.length + ' 筆候選服務、' + payload.packagingRecords.length + ' 筆包裝紀錄，含草稿）。', 'info');
       } catch (err) {
         showNotice('匯出檔案時發生瀏覽器限制，請確認下載權限。', 'danger');
       }
@@ -5339,6 +6388,9 @@
         runtimeUiOpen.deletedPkgUndo = null;
         runtimeUiOpen.petInteractionReply = null;
         runtimeUiOpen.petManualState = null;
+        runtimeUiOpen.petExpanded = false;
+        runtimeUiOpen.editingInvPhotoTemp = null;
+        runtimeUiOpen.actionPrefill = null;
         state.activeTab = 'review';
         state.reviewSubTab = 'report';
         showNotice(res.reason, 'info');
