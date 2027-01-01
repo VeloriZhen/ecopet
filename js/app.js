@@ -16,6 +16,8 @@
     step3Assist: false,
     simpleStep3Full: false,
     petExpanded: false,
+    petMiniTab: 'dress',
+    petInlineMsg: null,
     confirmDeletePkgId: null,
     deletedPkgUndo: null,
     petInteractionReply: null,
@@ -156,6 +158,27 @@
     setTimeout(function () { el.textContent = msg; }, 20);
   }
 
+  function syncViewportLayoutMetrics() {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    var root = document.documentElement;
+    var vw = root.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0);
+    var vh = root.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 0);
+    if (typeof window !== 'undefined' && window.visualViewport && window.visualViewport.height) {
+      var vvh = Math.floor(window.visualViewport.height);
+      if (vvh > 0) vh = vh > 0 ? Math.min(vh, vvh) : vvh;
+    }
+    if (vw > 0) root.style.setProperty('--ecopet-vw', vw + 'px');
+    if (vh > 0) root.style.setProperty('--ecopet-vh', vh + 'px');
+
+    var bar = document.getElementById('instoreStickyBar');
+    var barH = 0;
+    if (bar && !bar.classList.contains('hidden')) {
+      var rect = typeof bar.getBoundingClientRect === 'function' ? bar.getBoundingClientRect() : null;
+      barH = Math.ceil((rect && rect.height) ? rect.height : (bar.offsetHeight || 0));
+    }
+    root.style.setProperty('--ecopet-instore-bar-h', barH + 'px');
+  }
+
   function applyDisplayPreferences() {
     var prefs = Store.sanitizePreferences(state.preferences);
     state.preferences = prefs;
@@ -178,6 +201,7 @@
       simpleBtn.setAttribute('aria-pressed', prefs.simpleMode ? 'true' : 'false');
       simpleBtn.classList.toggle('active', Boolean(prefs.simpleMode));
     }
+    syncViewportLayoutMetrics();
   }
 
   function escapeAttrVal(val) {
@@ -197,7 +221,7 @@
     if (active.id) {
       desc.selector = '#' + active.id;
     } else {
-      var attrs = ['data-tab', 'data-action', 'data-mod', 'data-field', 'data-status', 'data-id', 'data-step', 'data-sub', 'data-tone', 'data-species', 'data-accessory', 'data-background', 'data-redeem-id', 'data-compare-id', 'data-pref-key', 'data-pref-val', 'data-event-id', 'data-field-input', 'data-prod-field', 'data-later-date', 'data-later-status', 'data-later-alt-action', 'data-mode', 'data-purpose', 'data-assist-mod', 'data-assist-field', 'data-b-activity', 'data-pet-act', 'data-pkg-field', 'data-inv-draft', 'data-svc-id', 'data-svc-type'];
+      var attrs = ['data-tab', 'data-action', 'data-mod', 'data-field', 'data-status', 'data-id', 'data-step', 'data-sub', 'data-tone', 'data-species', 'data-accessory', 'data-background', 'data-redeem-id', 'data-compare-id', 'data-pref-key', 'data-pref-val', 'data-event-id', 'data-field-input', 'data-prod-field', 'data-later-date', 'data-later-status', 'data-later-alt-action', 'data-mode', 'data-purpose', 'data-assist-mod', 'data-assist-field', 'data-b-activity', 'data-pet-act', 'data-pet-tab', 'data-pkg-field', 'data-inv-draft', 'data-svc-id', 'data-svc-type'];
       var parts = [];
       for (var i = 0; i < attrs.length; i++) {
         var v = active.getAttribute(attrs[i]);
@@ -899,23 +923,33 @@
       state.preferences.reduceMotion !== 'on' &&
       !(state.preferences.reduceMotion === 'system' && systemPrefState.reducedMotion);
 
-    // 預設收合為約 260–320px 精簡小格：僅顯示小圖、名稱、點數餘額與開啟按鈕（詳細對話、環保提醒與換裝展開再看）
-    if (!runtimeUiOpen.petExpanded) {
+    var isOpen = Boolean(runtimeUiOpen.petExpanded);
+    var orbAriaLabel = (isOpen ? '收合 ' : '開啟 ') + speciesInfo.name + ' 夥伴與換裝視窗（目前點數 ' + ledger.balance + ' 點）';
+    var orbTitle = speciesInfo.name + '・點數 ' + ledger.balance + ' 點（點擊' + (isOpen ? '收合' : '開啟夥伴與換裝') + '）';
+    var orbButtonHtml =
+      '<button type="button" class="pet-orb-btn ' + bgClass + (isOpen ? ' is-open' : '') + (animOn ? ' pet-animate' : '') + '"' +
+        ' id="petDockToggle" data-action="toggle-pet-expanded"' +
+        ' aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-controls="petStudioDrawer"' +
+        ' aria-label="' + escapeHtml(orbAriaLabel) + '" title="' + escapeHtml(orbTitle) + '">' +
+        buildWildlifeSvg(state.pet.species, activeAcc, effectiveMood) +
+      '</button>';
+
+    // 預設收合為側邊小圓形按鈕（56–64px），圓圈外無矩形框、名稱、點數長條或環保卡；
+    // #petStudioDrawer 保持於 DOM（hidden），確保 aria-controls 永遠對應有效元素。
+    if (!isOpen) {
       aside.innerHTML =
-        '<div class="pet-dock-bar" id="petCompactDock" role="region" aria-label="EcoPet 夥伴小格入口">' +
-          '<div class="pet-dock-main">' +
-            '<div class="pet-mini-avatar ' + bgClass + '" aria-hidden="true">' +
-              buildWildlifeSvg(state.pet.species, activeAcc, effectiveMood) +
-            '</div>' +
-            '<div class="pet-dock-meta">' +
-              '<span class="pet-dock-name">' + escapeHtml(speciesInfo.name) + '</span>' +
-              '<span class="pet-dock-balance">點數 ' + ledger.balance + ' 點</span>' +
-            '</div>' +
-          '</div>' +
-          '<button type="button" class="btn btn-sm pet-dock-open-btn" id="petDockToggle" data-action="toggle-pet-expanded" aria-expanded="false" aria-controls="petStudioDrawer" aria-label="開啟 ' + escapeHtml(speciesInfo.name) + ' 夥伴空間（對話、環保提醒與換裝）">開啟</button>' +
+        '<div class="pet-orb-dock" id="petOrbDock">' +
+          '<div class="pet-mini-popover hidden" id="petStudioDrawer" role="region" aria-label="EcoPet 迷你夥伴與換裝視窗" hidden></div>' +
+          orbButtonHtml +
         '</div>';
+      syncViewportLayoutMetrics();
       return;
     }
+
+    var activeMiniTab = (runtimeUiOpen.petMiniTab === 'chat' || runtimeUiOpen.petMiniTab === 'settings')
+      ? runtimeUiOpen.petMiniTab
+      : 'dress';
+    runtimeUiOpen.petMiniTab = activeMiniTab;
 
     var tones = [
       { id: 'rational', label: '理性' },
@@ -936,11 +970,11 @@
       var active = activeAcc === ac.id;
       return '<button type="button" class="tone-pill ' + (active ? 'active' : '') +
         '" data-action="set-pet-accessory" data-accessory="' + ac.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
-        escapeHtml(ac.name) + '（免費）</button>';
+        escapeHtml(ac.name) + '</button>';
     }).join('');
 
     var freeBgBtn = '<button type="button" class="tone-pill ' + (activeBg === 'bg_default' ? 'active' : '') +
-      '" data-action="set-pet-background" data-background="bg_default" aria-pressed="' + (activeBg === 'bg_default' ? 'true' : 'false') + '">淺山米白（免費）</button>';
+      '" data-action="set-pet-background" data-background="bg_default" aria-pressed="' + (activeBg === 'bg_default' ? 'true' : 'false') + '">淺山米白</button>';
 
     var redeemCardsHtml = Phase2.REDEEMABLE_ITEMS.map(function (it) {
       var unlocked = ledger.unlockedItems.indexOf(it.id) !== -1;
@@ -951,98 +985,141 @@
         var actName = it.kind === 'background' ? 'set-pet-background' : 'set-pet-accessory';
         var attrName = it.kind === 'background' ? 'data-background' : 'data-accessory';
         actionBtn = '<button type="button" class="btn btn-sm ' + (equipped ? 'btn-primary' : '') + '" data-action="' + actName + '" ' + attrName + '="' + it.id + '" aria-pressed="' + (equipped ? 'true' : 'false') + '">' +
-          (equipped ? '使用中' : '套用（已解鎖）') + '</button>';
+          (equipped ? '使用中' : '套用') + '</button>';
       } else {
         var shortage = Math.max(0, it.cost - ledger.balance);
         actionBtn = '<button type="button" class="btn btn-sm ' + (shortage === 0 ? 'btn-primary' : '') + '" data-action="redeem-pet-item" data-redeem-id="' + it.id + '">' +
-          (shortage === 0 ? it.cost + ' 點兌換並套用' : it.cost + ' 點兌換（還差 ' + shortage + ' 點）') + '</button>';
+          (shortage === 0 ? it.cost + ' 點兌換套用' : it.cost + ' 點（差 ' + shortage + '）') + '</button>';
       }
       return '<div class="redeem-card ' + (unlocked ? 'unlocked' : '') + '">' +
-        '<div>' +
-          '<div class="flex-between"><strong>' + escapeHtml(it.name) + '</strong><span class="tag ' + (unlocked ? 'fact' : '') + '">' + kindLabel + '・' + (unlocked ? '已解鎖' : it.cost + ' 點') + '</span></div>' +
-          '<div class="small-note" style="margin-top:0.2rem;">' + escapeHtml(it.desc) + '</div>' +
-        '</div>' +
-        actionBtn +
+        '<div class="flex-between"><strong>' + escapeHtml(it.name) + '</strong><span class="tag ' + (unlocked ? 'fact' : '') + '">' + kindLabel + '・' + (unlocked ? '已解鎖' : it.cost + ' 點') + '</span></div>' +
+        '<div class="flex-between"><span class="small-note">' + escapeHtml(it.desc) + '</span>' + actionBtn + '</div>' +
       '</div>';
     }).join('');
 
     var ledgerEntriesHtml = ledger.entries.length === 0
-      ? '<div class="small-note">尚無點數異動。完成 1 次真實新評估分析得 +5 點、首次記錄自主決定再得 +5 點（買與不買同等；不強迫花點、無到期日）。</div>'
-      : '<ul class="ledger-list">' + ledger.entries.slice(0, 10).map(function (e) {
+      ? '<div class="small-note">尚無點數異動。完成真實新評估分析 +5、首次記錄自主決定 +5（買與不買同等、無到期日）。</div>'
+      : '<ul class="ledger-list">' + ledger.entries.slice(0, 8).map(function (e) {
           var sign = e.amount > 0 ? '+' + e.amount : String(e.amount);
-          return '<li><span>' + escapeHtml(e.reason) + '</span><span><strong class="' + (e.amount > 0 ? '' : 'muted') + '">' + sign + ' 點</strong>・' + formatDateTime(e.at) + '</span></li>';
+          return '<li><span>' + escapeHtml(e.reason) + '</span><span><strong>' + sign + '</strong>・' + formatDateTime(e.at).slice(5) + '</span></li>';
         }).join('') + '</ul>';
 
-    aside.innerHTML =
-      '<div class="pet-card" id="petStudioDrawer" role="region" aria-label="EcoPet 夥伴空間">' +
-        '<div class="flex-between" style="margin-bottom:0.65rem;">' +
-          '<div class="flex-row">' +
-            '<strong style="font-size:1rem;">' + escapeHtml(speciesInfo.name) + '</strong>' +
-            '<span class="tag fact">' + escapeHtml(speciesInfo.statusTag) + '</span>' +
-            '<span class="tag self">狀態：' + escapeHtml(petStateObj.label) + '</span>' +
-            '<span class="tag fact">可花點數：' + ledger.balance + ' 點</span>' +
+    var inlineNoticeHtml = runtimeUiOpen.petInlineMsg && runtimeUiOpen.petInlineMsg.text
+      ? '<div class="pet-mini-inline-msg ' + (runtimeUiOpen.petInlineMsg.type === 'warn' ? 'warn' : '') + '" role="status">' +
+          escapeHtml(runtimeUiOpen.petInlineMsg.text) +
+        '</div>'
+      : '';
+
+    var tabBodyHtml = '';
+    if (activeMiniTab === 'dress') {
+      tabBodyHtml =
+        '<div class="pref-group-label">保育夥伴（永久免費）</div>' +
+        '<div class="tone-pills" role="group" aria-label="切換臺灣保育類動物夥伴">' + speciesBtns + '</div>' +
+        '<div class="pref-group-label">免費配件與背景（原 5 款配件永久免費）</div>' +
+        '<div class="tone-pills" role="group" aria-label="免費配件與背景">' + freeAccBtns + freeBgBtn + '</div>' +
+        '<details class="pet-mini-details" open>' +
+          '<summary>50 點解鎖新配件／背景（餘額 ' + ledger.balance + ' 點）</summary>' +
+          '<div class="pet-mini-details-body"><div class="pet-mini-redeem-list">' + redeemCardsHtml + '</div></div>' +
+        '</details>' +
+        '<details class="pet-mini-details">' +
+          '<summary>點數明細（獲得 ' + ledger.totalEarned + '・已兌 ' + ledger.totalSpent + '）</summary>' +
+          '<div class="pet-mini-details-body">' +
+            '<div class="small-note" style="margin-bottom:0.35rem;">本帳本獨立於思考里程與外部 AI 額度，不強迫花點。</div>' +
+            ledgerEntriesHtml +
           '</div>' +
-          '<button type="button" class="btn btn-sm" id="petStudioCloseBtn" data-action="close-pet-expanded">收合回小格（Esc）</button>' +
+        '</details>';
+    } else if (activeMiniTab === 'chat') {
+      var ecoSlotInPopover = state.pet.ecoTipsEnabled !== false
+        ? renderEcoTipSlot()
+        : '<div class="small-note flex-between"><span>環保小提醒目前為隱藏狀態</span><button type="button" class="btn btn-sm" data-action="toggle-eco-tips">顯示提醒</button></div>';
+      tabBodyHtml =
+        '<div class="flex-row" style="margin-bottom:0.45rem;">' +
+          '<span class="tag self">狀態：' + escapeHtml(petStateObj.label) + '</span>' +
+          '<span class="tag fact">' + escapeHtml(speciesInfo.statusTag) + '</span>' +
         '</div>' +
-        '<div class="pet-studio-grid">' +
-          '<div>' +
-            '<div class="pet-stage ' + bgClass + '">' +
-              '<div class="pet-svg-wrap ' + (animOn ? 'pet-animate' : '') + '">' +
-                buildWildlifeSvg(state.pet.species, activeAcc, effectiveMood) +
-              '</div>' +
-              '<div class="small-note" style="margin-bottom:0.35rem;">背景：' + escapeHtml(bgInfo.name) + '</div>' +
+        '<div class="pet-bubble" aria-live="polite">' + bubbleHeader + escapeHtml(bubbleText) + '</div>' +
+        '<div class="pref-group-label">快速互動（本機規則，非外部 AI）</div>' +
+        '<div class="pet-quick-actions" role="group" aria-label="本機規則快速互動">' +
+          '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_purpose">核對用途</button>' +
+          '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_cooling">看冷靜期</button>' +
+          '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_inventory">盤點現品</button>' +
+          '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="encourage_me">給我鼓勵</button>' +
+        '</div>' +
+        '<details class="pet-mini-details">' +
+          '<summary>互動語氣（不影響評估）</summary>' +
+          '<div class="pet-mini-details-body"><div class="tone-pills" role="group" aria-label="切換夥伴語氣（不影響評估結論）">' +
+            tones.map(function (t) {
+              var active = state.pet.tone === t.id;
+              return '<button type="button" class="tone-pill ' + (active ? 'active' : '') +
+                '" data-action="set-pet-tone" data-tone="' + t.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + t.label + '</button>';
+            }).join('') +
+          '</div></div>' +
+        '</details>' +
+        '<details class="pet-mini-details" open>' +
+          '<summary>環保小提醒</summary>' +
+          '<div class="pet-mini-details-body">' + ecoSlotInPopover + '</div>' +
+        '</details>';
+    } else {
+      tabBodyHtml =
+        '<div class="pref-group-label">顯示與動作偏好</div>' +
+        '<div class="flex-row" style="margin-bottom:0.6rem;">' +
+          '<button type="button" class="btn btn-sm" data-action="toggle-pet-anim" aria-pressed="' + (state.pet.animationsEnabled ? 'true' : 'false') + '">動畫：' + (state.pet.animationsEnabled ? '開' : '關') + '</button>' +
+          '<button type="button" class="btn btn-sm" data-action="toggle-pet-prompts" aria-pressed="' + (state.pet.promptsEnabled ? 'true' : 'false') + '">文字提示：' + (state.pet.promptsEnabled ? '開' : '關') + '</button>' +
+          '<button type="button" class="btn btn-sm" data-action="toggle-pet-length" aria-pressed="' + (state.pet.textLength === 'concise' ? 'true' : 'false') + '">句長：' + (state.pet.textLength === 'concise' ? '精簡' : '標準') + '</button>' +
+          '<button type="button" class="btn btn-sm" data-action="toggle-eco-tips" aria-pressed="' + (state.pet.ecoTipsEnabled !== false ? 'true' : 'false') + '">環保提醒：' + (state.pet.ecoTipsEnabled !== false ? '開' : '關') + '</button>' +
+        '</div>' +
+        '<div style="margin-bottom:0.6rem;">' +
+          '<button type="button" class="btn btn-sm" data-action="toggle-pet-enabled">隱藏桌寵（安靜模式）</button>' +
+        '</div>' +
+        '<div class="small-note">隱藏後可於頁頂提示列或「使用回顧 → 資料與設定」重新開啟。造型僅作陪伴提醒，不代表捐款或減碳；絕不以受傷或飢餓施壓。</div>';
+    }
+
+    var stageBlockHtml =
+      '<div class="pet-mini-stage ' + bgClass + '">' +
+        '<div class="pet-mini-svg ' + (animOn ? 'pet-animate' : '') + '">' +
+          buildWildlifeSvg(state.pet.species, activeAcc, effectiveMood) +
+        '</div>' +
+        '<div class="pet-mini-stage-meta">' +
+          '<div class="small-note"><strong>背景：</strong>' + escapeHtml(bgInfo.name) + '</div>' +
+          '<details class="pet-mini-stage-details">' +
+            '<summary>' + escapeHtml(growth.label) + '・里程 ' + state.pet.recordPoints + '</summary>' +
+            '<div style="margin-top:0.25rem;">' +
               '<div class="progress-bar-bg" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="思考里程進度">' +
                 '<div class="progress-bar-fill" style="width:' + pct + '%"></div>' +
               '</div>' +
-              '<div class="small-note" style="margin-top:0.35rem;">' + escapeHtml(growth.label) + '・思考里程 ' + state.pet.recordPoints + '（非可花點數）・已完成 ' + state.pet.thoughtCount + ' 次紀錄</div>' +
+              '<div class="small-note" style="margin-top:0.2rem;">思考里程非可花點數・已完成 ' + state.pet.thoughtCount + ' 次紀錄</div>' +
             '</div>' +
-            '<div class="pet-bubble" aria-live="polite">' + bubbleHeader + escapeHtml(bubbleText) + '</div>' +
-            '<div class="pref-group-label" style="margin-bottom:0.25rem;">快速互動（本機規則，非外部 AI）</div>' +
-            '<div class="pet-quick-actions" role="group" aria-label="本機規則快速互動">' +
-              '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_purpose">核對用途</button>' +
-              '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_cooling">看冷靜期</button>' +
-              '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="check_inventory">盤點現品</button>' +
-              '<button type="button" class="btn btn-sm" data-action="pet-interact" data-pet-act="encourage_me">給我鼓勵</button>' +
+          '</details>' +
+        '</div>' +
+      '</div>';
+
+    var tabsBlockHtml =
+      '<div class="pet-mini-tabs" role="group" aria-label="夥伴視窗分區">' +
+        '<button type="button" class="pet-mini-tab-btn ' + (activeMiniTab === 'dress' ? 'active' : '') + '" data-action="set-pet-mini-tab" data-pet-tab="dress" aria-pressed="' + (activeMiniTab === 'dress' ? 'true' : 'false') + '">外觀・點數</button>' +
+        '<button type="button" class="pet-mini-tab-btn ' + (activeMiniTab === 'chat' ? 'active' : '') + '" data-action="set-pet-mini-tab" data-pet-tab="chat" aria-pressed="' + (activeMiniTab === 'chat' ? 'true' : 'false') + '">互動・提醒</button>' +
+        '<button type="button" class="pet-mini-tab-btn ' + (activeMiniTab === 'settings' ? 'active' : '') + '" data-action="set-pet-mini-tab" data-pet-tab="settings" aria-pressed="' + (activeMiniTab === 'settings' ? 'true' : 'false') + '">設定</button>' +
+      '</div>';
+
+    aside.innerHTML =
+      '<div class="pet-orb-dock" id="petOrbDock">' +
+        '<div class="pet-mini-popover" id="petStudioDrawer" role="region" aria-label="EcoPet 迷你夥伴與換裝視窗">' +
+          '<div class="pet-popover-head">' +
+            '<div class="pet-popover-title">' +
+              '<strong>' + escapeHtml(speciesInfo.name) + '</strong>' +
+              '<span class="tag fact">' + ledger.balance + ' 點</span>' +
             '</div>' +
+            '<button type="button" class="btn btn-sm" id="petStudioCloseBtn" data-action="close-pet-expanded" aria-label="關閉夥伴視窗（Esc）" style="min-height:32px;padding:0.2rem 0.55rem;">關閉</button>' +
           '</div>' +
-          '<div>' +
-            '<div class="pref-group-label">保育夥伴（永久免費）</div>' +
-            '<div class="tone-pills" role="group" aria-label="切換臺灣保育類動物夥伴">' + speciesBtns + '</div>' +
-            '<div class="pref-group-label">互動語氣（不影響評估）</div>' +
-            '<div class="tone-pills" role="group" aria-label="切換夥伴語氣（不影響評估結論）">' +
-              tones.map(function (t) {
-                var active = state.pet.tone === t.id;
-                return '<button type="button" class="tone-pill ' + (active ? 'active' : '') +
-                  '" data-action="set-pet-tone" data-tone="' + t.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + t.label + '</button>';
-              }).join('') +
-            '</div>' +
-            '<div class="pref-group-label">原有免費配件與背景</div>' +
-            '<div class="tone-pills" role="group" aria-label="免費配件與背景">' + freeAccBtns + freeBgBtn + '</div>' +
-            '<div class="pref-group-label">點數兌換新外觀／背景（50 點／項，累積獲得 ' + ledger.totalEarned + '・已兌換 ' + ledger.totalSpent + '）</div>' +
-            '<div class="redeem-grid" style="margin-bottom:0.65rem;">' + redeemCardsHtml + '</div>' +
-            '<details class="disclosure-box" style="margin-bottom:0.5rem;">' +
-              '<summary>點數規則與明細（餘額 ' + ledger.balance + ' 點・無到期日）</summary>' +
-              '<div class="disclosure-content">' +
-                '<div class="small-note" style="margin-bottom:0.45rem;">本帳本獨立於思考里程與外部 AI 額度：每件真實新事件完成分析 +5、首次記錄自主決定再 +5（買與不買同等、不重複領取、不追溯舊事件、不強迫花點）。</div>' +
-                ledgerEntriesHtml +
-              '</div>' +
-            '</details>' +
-            '<details class="disclosure-box" style="margin-bottom:0;">' +
-              '<summary>夥伴顯示與隱藏設定</summary>' +
-              '<div class="disclosure-content">' +
-                '<div class="flex-row" style="margin-bottom:0.5rem;">' +
-                  '<button type="button" class="btn btn-sm" data-action="toggle-pet-anim" aria-pressed="' + (state.pet.animationsEnabled ? 'true' : 'false') + '">動畫：' + (state.pet.animationsEnabled ? '開' : '關') + '</button>' +
-                  '<button type="button" class="btn btn-sm" data-action="toggle-pet-prompts" aria-pressed="' + (state.pet.promptsEnabled ? 'true' : 'false') + '">文字提示：' + (state.pet.promptsEnabled ? '開' : '關') + '</button>' +
-                  '<button type="button" class="btn btn-sm" data-action="toggle-pet-length" aria-pressed="' + (state.pet.textLength === 'concise' ? 'true' : 'false') + '">句長：' + (state.pet.textLength === 'concise' ? '精簡' : '標準') + '</button>' +
-                  '<button type="button" class="btn btn-sm" data-action="toggle-pet-enabled">隱藏桌寵</button>' +
-                '</div>' +
-                '<div class="small-note">造型僅作陪伴提醒，不代表捐款或減碳；絕不以受傷或飢餓施壓。</div>' +
-              '</div>' +
-            '</details>' +
+          '<div class="pet-popover-body">' +
+            tabsBlockHtml +
+            stageBlockHtml +
+            inlineNoticeHtml +
+            tabBodyHtml +
           '</div>' +
         '</div>' +
-        renderEcoTipSlot() +
+        orbButtonHtml +
       '</div>';
+    syncViewportLayoutMetrics();
   }
 
   /* ===========================================================
@@ -3942,6 +4019,7 @@
     if (!active) {
       bar.classList.add('hidden');
       bar.innerHTML = '';
+      syncViewportLayoutMetrics();
       return;
     }
 
@@ -3965,6 +4043,10 @@
       '<button type="button" class="btn" data-action="exit-assessment">退出</button>' +
       primaryBtn +
     '</div>';
+    syncViewportLayoutMetrics();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(syncViewportLayoutMetrics);
+    }
   }
 
   function renderWorkspace() {
@@ -4980,13 +5062,14 @@
    * =========================================================== */
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
-      if (state.ui.showDisplayPanel) {
-        state.ui.showDisplayPanel = false;
-        renderAll({ focusSelector: '#displayPrefsBtn' });
-      } else if (runtimeUiOpen.petExpanded) {
+      if (runtimeUiOpen.petExpanded) {
         runtimeUiOpen.petExpanded = false;
+        runtimeUiOpen.petInlineMsg = null;
         renderPetSidebar();
         restoreFocusDescriptor(null, '#petDockToggle');
+      } else if (state.ui.showDisplayPanel) {
+        state.ui.showDisplayPanel = false;
+        renderAll({ focusSelector: '#displayPrefsBtn' });
       } else if (state.ui.confirmClearOpen) {
         state.ui.confirmClearOpen = false;
         state.ui.clearConfirmInput = '';
@@ -6149,36 +6232,49 @@
       }
     } else if (action === 'toggle-pet-expanded') {
       runtimeUiOpen.petExpanded = !runtimeUiOpen.petExpanded;
+      if (!runtimeUiOpen.petExpanded) runtimeUiOpen.petInlineMsg = null;
       renderPetSidebar();
       restoreFocusDescriptor(null, runtimeUiOpen.petExpanded ? '#petStudioCloseBtn' : '#petDockToggle');
     } else if (action === 'close-pet-expanded') {
       runtimeUiOpen.petExpanded = false;
+      runtimeUiOpen.petInlineMsg = null;
       renderPetSidebar();
       restoreFocusDescriptor(null, '#petDockToggle');
+    } else if (action === 'set-pet-mini-tab') {
+      var targetPetTab = btn.getAttribute('data-pet-tab');
+      runtimeUiOpen.petMiniTab = (targetPetTab === 'chat' || targetPetTab === 'settings') ? targetPetTab : 'dress';
+      runtimeUiOpen.petInlineMsg = null;
+      renderPetSidebar();
+      restoreFocusDescriptor(null, '[data-action="set-pet-mini-tab"][data-pet-tab="' + runtimeUiOpen.petMiniTab + '"]');
     } else if (action === 'set-pet-species') {
       state.pet.species = btn.getAttribute('data-species');
+      runtimeUiOpen.petInlineMsg = { text: '已切換夥伴：' + getWildlifeInfo(state.pet.species).name, type: 'info' };
       announceStatus('已切換保育類動物夥伴：' + getWildlifeInfo(state.pet.species).name);
       persist();
       renderAll();
     } else if (action === 'set-pet-accessory') {
       var targetAcc = btn.getAttribute('data-accessory');
       if (!Phase2.isCosmeticUnlocked('accessory', targetAcc, ensurePointsLedger())) {
+        runtimeUiOpen.petInlineMsg = { text: '此配件尚未解鎖，請先使用 50 點兌換。', type: 'warn' };
         showNotice('此配件尚未解鎖，請先使用 50 點兌換。', 'warn');
         renderAll();
         return;
       }
       state.pet.accessory = targetAcc;
+      runtimeUiOpen.petInlineMsg = { text: '已套用外觀配件。', type: 'info' };
       announceStatus('已套用夥伴外觀配件');
       persist();
       renderAll();
     } else if (action === 'set-pet-background') {
       var targetBg = btn.getAttribute('data-background');
       if (!Phase2.isCosmeticUnlocked('background', targetBg, ensurePointsLedger())) {
+        runtimeUiOpen.petInlineMsg = { text: '此背景尚未解鎖，請先使用 50 點兌換。', type: 'warn' };
         showNotice('此背景尚未解鎖，請先使用 50 點兌換。', 'warn');
         renderAll();
         return;
       }
       state.pet.background = targetBg;
+      runtimeUiOpen.petInlineMsg = { text: '已套用背景：' + Phase2.getBackgroundInfo(targetBg).name, type: 'info' };
       announceStatus('已套用夥伴背景：' + Phase2.getBackgroundInfo(targetBg).name);
       persist();
       renderAll();
@@ -6190,6 +6286,7 @@
       var prevRedLogs = (state.logs || []).slice();
       var redRes = Phase2.redeemCatalogItem(ensurePointsLedger(), redId);
       if (!redRes.ok) {
+        runtimeUiOpen.petInlineMsg = { text: redRes.message, type: 'warn' };
         showNotice(redRes.message, 'warn');
         renderAll();
         return;
@@ -6204,10 +6301,12 @@
         state.pet.accessory = prevRedAcc;
         state.pet.background = prevRedBg;
         state.logs = prevRedLogs;
+        runtimeUiOpen.petInlineMsg = { text: '本機儲存失敗，點數未扣除、兌換未生效。', type: 'warn' };
         showNotice('本機儲存失敗，點數未扣除、兌換未生效，請先匯出 JSON 備份。', 'danger');
         renderAll();
         return;
       }
+      runtimeUiOpen.petInlineMsg = { text: redRes.message, type: 'info' };
       showNotice(redRes.message, 'info');
       renderAll();
     } else if (action === 'next-eco-tip') {
@@ -6253,6 +6352,8 @@
       renderAll();
     } else if (action === 'toggle-pet-enabled') {
       state.pet.enabled = !state.pet.enabled;
+      runtimeUiOpen.petExpanded = false;
+      runtimeUiOpen.petInlineMsg = null;
       addLog('系統操作', state.pet.enabled ? '開啟 EcoPet 桌寵回饋' : '關閉 EcoPet 桌寵（安靜無桌寵模式）');
       persist();
       renderAll();
@@ -6389,6 +6490,8 @@
         runtimeUiOpen.petInteractionReply = null;
         runtimeUiOpen.petManualState = null;
         runtimeUiOpen.petExpanded = false;
+        runtimeUiOpen.petMiniTab = 'dress';
+        runtimeUiOpen.petInlineMsg = null;
         runtimeUiOpen.editingInvPhotoTemp = null;
         runtimeUiOpen.actionPrefill = null;
         state.activeTab = 'review';
@@ -6401,6 +6504,20 @@
 
   window.addEventListener('online', function () { renderAll(); });
   window.addEventListener('offline', function () { renderAll(); });
+  window.addEventListener('resize', syncViewportLayoutMetrics);
+  if (typeof window !== 'undefined' && window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+    window.visualViewport.addEventListener('resize', syncViewportLayoutMetrics);
+  }
+  if (typeof ResizeObserver === 'function') {
+    try {
+      var layoutMetricsObserver = new ResizeObserver(function () {
+        syncViewportLayoutMetrics();
+      });
+      if (document.documentElement) layoutMetricsObserver.observe(document.documentElement);
+      var stickyBarNode = document.getElementById('instoreStickyBar');
+      if (stickyBarNode) layoutMetricsObserver.observe(stickyBarNode);
+    } catch (obsErr) {}
+  }
 
   if (typeof window !== 'undefined' && window.matchMedia) {
     var darkMq = window.matchMedia('(prefers-color-scheme: dark)');
